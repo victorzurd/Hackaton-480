@@ -27,7 +27,7 @@ function bdFalsa(estado: Estado) {
       if (estado.falla && sql.includes(estado.falla)) throw Object.assign(new Error("ana@gmail.com"), { code: "XX000" });
       const filas = (rows: unknown[]) => ({ rows, rowCount: rows.length });
       if (sql.includes("WHERE id = $1 AND activo = TRUE")) return filas([{ ok: 1 }]);
-      if (sql.includes("INSERT INTO academy.sesiones_tutoria")) return filas(estado.matriculado ? [{ id: "55" }] : []);
+      if (sql.includes("INSERT INTO academy.sesiones_tutoria")) return filas(estado.matriculado ? [{ id: "55", modulo: "Bucles" }] : []);
       if (sql.includes("FROM academy.sesiones_tutoria s")) return filas(estado.sesion ? [estado.sesion] : []);
       if (sql.includes("SELECT nombre, apellidos")) return filas([{ nombre: "Ana", apellidos: "García López" }]);
       if (sql.includes("INSERT INTO academy.mensajes_tutoria")) return filas([]);
@@ -82,7 +82,7 @@ async function pedir(ruta: string, cuerpo?: unknown, conToken = true) {
   return { estado: respuesta.status, cuerpo: await respuesta.json() };
 }
 
-const sesionActiva = { modulo_id: "3", curso_id: "1", estado: "activa" };
+const sesionActiva = { modulo_id: "3", curso_id: "1", estado: "activa", modulo: "Bucles" };
 
 beforeEach(() => {
   errorConsola = mock.method(console, "error", () => {});
@@ -98,10 +98,18 @@ describe("abrir sesión", () => {
     await arrancar(db, geminiFalso().opciones);
     assert.deepEqual(await pedir("/sesiones", { cursoId: "1", moduloId: "3" }), {
       estado: 201,
-      cuerpo: { sesionId: "55" },
+      cuerpo: { sesionId: "55", modulo: "Bucles" },
     });
     const insert = llamadas.find(({ sql }) => sql.includes("INSERT INTO academy.sesiones_tutoria"));
-    assert.deepEqual(insert?.values, [ALUMNO, "3", "1"]);
+    assert.deepEqual(insert?.values, [ALUMNO, "1", "3", false]);
+  });
+
+  test("también acepta un contenido del módulo, desde la página de la lección", async () => {
+    const { db, llamadas } = bdFalsa({ matriculado: true, mensajes: [] });
+    await arrancar(db, geminiFalso().opciones);
+    assert.equal((await pedir("/sesiones", { cursoId: "1", contenidoId: "34" })).estado, 201);
+    const insert = llamadas.find(({ sql }) => sql.includes("INSERT INTO academy.sesiones_tutoria"));
+    assert.deepEqual(insert?.values, [ALUMNO, "1", "34", true]);
   });
 
   test("404 si no está matriculado", async () => {
@@ -250,7 +258,7 @@ describe("historial y cierre", () => {
     await arrancar(db, geminiFalso().opciones);
     assert.deepEqual(await pedir("/sesiones/55/mensajes"), {
       estado: 200,
-      cuerpo: { estado: "activa", mensajes },
+      cuerpo: { estado: "activa", modulo: "Bucles", mensajes },
     });
   });
 

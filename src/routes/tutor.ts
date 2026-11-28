@@ -55,7 +55,7 @@ function codigoError(error: unknown): string {
   return typeof codigo === "string" ? `(código ${codigo})` : "";
 }
 
-type SesionActiva = { modulo_id: string; curso_id: string; estado: string };
+type SesionActiva = { modulo_id: string; curso_id: string; estado: string; modulo: string };
 
 export function createTutorRouter({ db, jwtSecret, opcionesIA = {} }: TutorDependencies) {
   const router = Router();
@@ -66,7 +66,7 @@ export function createTutorRouter({ db, jwtSecret, opcionesIA = {} }: TutorDepen
   // Sesión del alumno, con su módulo y curso. Solo si sigue matriculado.
   async function buscarSesion(sesionId: string, alumnoId: string): Promise<SesionActiva | undefined> {
     const { rows } = await db.query<SesionActiva>(
-      `SELECT s.modulo_id::text, m.curso_id::text, s.estado
+      `SELECT s.modulo_id::text, m.curso_id::text, s.estado, m.titulo AS modulo
        FROM academy.sesiones_tutoria s
        JOIN academy.modulos m ON m.id = s.modulo_id
        JOIN academy.matriculas ma
@@ -77,29 +77,38 @@ export function createTutorRouter({ db, jwtSecret, opcionesIA = {} }: TutorDepen
     return rows[0];
   }
 
+  // Acepta el módulo o un contenido suyo (la página de la lección conoce el contenido).
   router.post("/sesiones", async (request: Request, response: Response) => {
-    const { cursoId, moduloId } = (request.body ?? {}) as { cursoId?: unknown; moduloId?: unknown };
-    if (!idValido(cursoId) || !idValido(moduloId)) {
-      response.status(400).json({ error: "El curso o el módulo indicados no son válidos." });
+    const { cursoId, moduloId, contenidoId } = (request.body ?? {}) as Record<string, unknown>;
+    const porContenido = moduloId === undefined;
+    if (!idValido(cursoId) || !idValido(porContenido ? contenidoId : moduloId)) {
+      response.status(400).json({ error: "El curso o la lección indicados no son válidos." });
       return;
     }
 
     try {
-      const { rows } = await db.query<{ id: string }>(
-        `INSERT INTO academy.sesiones_tutoria (alumno_id, modulo_id)
-         SELECT $1, m.id
-         FROM academy.modulos m
-         JOIN academy.matriculas ma
-           ON ma.curso_id = m.curso_id AND ma.alumno_id = $1 AND ma.estado <> 'cancelado'
-         WHERE m.id = $2 AND m.curso_id = $3
-         RETURNING id::text`,
-        [response.locals.alumnoId, moduloId, cursoId],
+      const { rows } = await db.query<{ id: string; modulo: string }>(
+        `WITH modulo AS (
+           SELECT m.id, m.titulo
+           FROM academy.modulos m
+           JOIN academy.matriculas ma
+             ON ma.curso_id = m.curso_id AND ma.alumno_id = $1 AND ma.estado <> 'cancelado'
+           WHERE m.curso_id = $2
+             AND m.id = CASE WHEN $4 THEN (SELECT modulo_id FROM academy.contenidos WHERE id = $3) ELSE $3 END
+         ), nueva AS (
+           INSERT INTO academy.sesiones_tutoria (alumno_id, modulo_id)
+           SELECT $1, id FROM modulo
+           RETURNING id, modulo_id
+         )
+         SELECT nueva.id::text, modulo.titulo AS modulo
+         FROM nueva JOIN modulo ON modulo.id = nueva.modulo_id`,
+        [response.locals.alumnoId, cursoId, porContenido ? contenidoId : moduloId, porContenido],
       );
       if (!rows.length) {
-        response.status(404).json({ error: "No estás matriculado en este curso o el módulo no existe." });
+        response.status(404).json({ error: "No estás matriculado en este curso o la lección no existe." });
         return;
       }
-      response.status(201).json({ sesionId: rows[0].id });
+      response.status(201).json({ sesionId: rows[0].id, modulo: rows[0].modulo });
     } catch (error) {
       console.error("Tutor IA: no se pudo abrir la sesión.", codigoError(error));
       response.status(500).json({ error: "No se pudo abrir la sesión con el tutor." });
@@ -126,7 +135,7 @@ export function createTutorRouter({ db, jwtSecret, opcionesIA = {} }: TutorDepen
          ORDER BY fecha, id`,
         [sesionId],
       );
-      response.json({ estado: sesion.estado, mensajes: rows });
+      response.json({ estado: sesion.estado, modulo: sesion.modulo, mensajes: rows });
     } catch (error) {
       console.error("Tutor IA: no se pudo leer el historial.", codigoError(error));
       response.status(500).json({ error: "No se pudo cargar la conversación." });

@@ -1,0 +1,355 @@
+/* Tutor IA: chat por texto y voz. Usa las variables de styles.css. */
+
+body[data-page="tutor"] {
+  display: flex;
+  min-height: 100dvh;
+  flex-direction: column;
+  background: var(--surface-soft);
+}
+
+.tutor-top {
+  position: sticky;
+  z-index: 2;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: min(720px, 100%);
+  margin: 0 auto;
+  padding: 14px 16px;
+  background: var(--surface-soft);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.tutor-top__back {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  place-items: center;
+  color: var(--text-primary);
+  font-size: 20px;
+  text-decoration: none;
+  border-radius: 999px;
+}
+
+.tutor-top__back:hover,
+.tutor-top__back:focus-visible {
+  background: var(--surface-tint);
+}
+
+.tutor-top__title {
+  min-width: 0;
+  flex: 1;
+}
+
+.tutor-top__title h1 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.2;
+}
+
+.tutor-top__module {
+  overflow: hidden;
+  margin: 2px 0 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tutor-top__new {
+  flex: none;
+  padding: 8px 12px;
+  color: var(--text-primary);
+  font-size: 14px;
+  background: var(--brand-paper);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+}
+
+.tutor-main {
+  width: min(720px, 100%);
+  flex: 1;
+  margin: 0 auto;
+  padding: 16px 16px 8px;
+}
+
+.tutor-intro {
+  margin: 4px 0 20px;
+  color: #5f7a62;
+  font-size: 17px;
+}
+
+.tutor-error {
+  margin-bottom: 16px;
+  padding: 16px;
+  color: var(--state-error);
+  background: #fdecef;
+  border-radius: 16px;
+}
+
+.tutor-error p {
+  margin: 0 0 12px;
+}
+
+.tutor-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tutor-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 100%;
+}
+
+.tutor-message--alumno {
+  justify-content: flex-end;
+}
+
+.tutor-message__avatar {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  place-items: center;
+  color: var(--brand-ink);
+  font-size: 11px;
+  font-weight: 800;
+  background: var(--brand-paper);
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  transform: rotate(-8deg);
+}
+
+.tutor-message__bubble {
+  min-width: 0;
+  max-width: min(85%, 560px);
+  padding: 12px 16px;
+  overflow-wrap: anywhere;
+  background: #eef1ec;
+  border-radius: 18px 18px 18px 6px;
+}
+
+.tutor-message--alumno .tutor-message__bubble {
+  color: #10271c;
+  background: #c9f5dc;
+  border-radius: 18px 18px 6px 18px;
+}
+
+.tutor-message--rechazada .tutor-message__bubble {
+  background: #fff4dd;
+}
+
+.tutor-message--error .tutor-message__bubble {
+  color: var(--state-error);
+  background: #fdecef;
+}
+
+.tutor-message--error .tutor-message__avatar {
+  color: var(--state-error);
+}
+
+.tutor-message--pensando .tutor-message__bubble {
+  color: var(--text-secondary);
+  animation: tutor-pulso 1.2s ease-in-out infinite;
+}
+
+.tutor-message__bubble p {
+  margin: 0 0 8px;
+}
+
+.tutor-message__bubble p:last-of-type {
+  margin-bottom: 0;
+}
+
+.tutor-message__bubble code {
+  padding: 1px 5px;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 0.9em;
+  background: rgb(0 0 0 / 6%);
+  border-radius: 5px;
+}
+
+.tutor-message__bubble pre {
+  overflow-x: auto;
+  margin: 8px 0;
+  padding: 12px;
+  color: #e9f1e7;
+  background: #17201b;
+  border-radius: 12px;
+}
+
+.tutor-message__bubble pre code {
+  padding: 0;
+  color: inherit;
+  background: none;
+}
+
+.tutor-message__listen {
+  margin-top: 8px;
+  padding: 4px 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+}
+
+.tutor-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 20px 0 8px;
+}
+
+.tutor-chip {
+  padding: 10px 16px;
+  color: var(--text-primary);
+  background: var(--brand-paper);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+}
+
+.tutor-chip::after {
+  content: " ↗";
+}
+
+.tutor-chip:hover:not(:disabled) {
+  border-color: var(--state-success);
+}
+
+.tutor-composer {
+  position: sticky;
+  bottom: 0;
+  width: min(720px, 100%);
+  margin: 0 auto;
+  padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+  background: var(--surface-soft);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.tutor-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px;
+  background: var(--brand-paper);
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
+}
+
+.tutor-form:focus-within {
+  border-color: var(--state-success);
+}
+
+.tutor-form__input {
+  min-width: 0;
+  min-height: 44px;
+  flex: 1;
+  padding: 10px 8px;
+  color: var(--text-primary);
+  resize: none;
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+
+.tutor-form__mic,
+.tutor-form__send {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: 14px;
+}
+
+.tutor-form__mic svg,
+.tutor-form__send svg {
+  width: 24px;
+  height: 24px;
+  fill: currentcolor;
+}
+
+.tutor-form__mic {
+  color: var(--state-error);
+  background: #fde0e4;
+}
+
+.tutor-form__mic--activo {
+  color: var(--brand-paper);
+  background: var(--brand-coral);
+  animation: tutor-pulso 1s ease-in-out infinite;
+}
+
+.tutor-form__send {
+  color: #10271c;
+  background: var(--brand-green);
+}
+
+.tutor-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 8px;
+}
+
+.tutor-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.tutor-disclaimer {
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-align: center;
+}
+
+.tutor-voice-notice {
+  margin-bottom: 10px;
+  padding: 14px;
+  background: #fff4dd;
+  border-radius: 16px;
+}
+
+.tutor-voice-notice p {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+
+.tutor-voice-notice__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.tutor-voice-notice .button {
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: 15px;
+}
+
+@keyframes tutor-pulso {
+  50% {
+    opacity: 0.6;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tutor-message--pensando .tutor-message__bubble,
+  .tutor-form__mic--activo {
+    animation: none;
+  }
+}

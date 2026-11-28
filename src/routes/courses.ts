@@ -20,6 +20,12 @@ type CourseRow = {
   evaluacion_inicial_completada?: boolean;
 };
 
+type TranscriptFragment = {
+  tiempoInicio: number;
+  tiempoFin: number;
+  texto: string;
+};
+
 function getSearchTerm(request: Request): string | null {
   const value = request.query.search;
   if (value === undefined) return "";
@@ -105,6 +111,7 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
         duracion_segundos: number | null;
         transcripcion_texto: string | null;
         transcripcion_idioma: string | null;
+        transcripcion_fragmentos: TranscriptFragment[] | null;
       }>(
         `SELECT EXISTS (
            SELECT 1
@@ -119,7 +126,8 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
          contenido.url AS video_url,
          contenido.duracion_segundos,
          transcripcion.texto AS transcripcion_texto,
-         transcripcion.idioma AS transcripcion_idioma
+         transcripcion.idioma AS transcripcion_idioma,
+         COALESCE(fragmentos.fragmentos, '[]'::json) AS transcripcion_fragmentos
          FROM (SELECT 1) AS solicitud
          LEFT JOIN academy.contenidos contenido
            ON contenido.id = $3
@@ -132,7 +140,7 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
           )
          LEFT JOIN academy.modulos modulo ON modulo.id = contenido.modulo_id
          LEFT JOIN LATERAL (
-           SELECT transcripciones.texto, transcripciones.idioma
+           SELECT transcripciones.id, transcripciones.texto, transcripciones.idioma
            FROM academy.transcripciones transcripciones
            WHERE transcripciones.contenido_id = contenido.id
            ORDER BY CASE transcripciones.idioma
@@ -141,7 +149,19 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
              ELSE 2
            END, transcripciones.idioma, transcripciones.id
            LIMIT 1
-         ) transcripcion ON TRUE`,
+         ) transcripcion ON TRUE
+         LEFT JOIN LATERAL (
+           SELECT json_agg(
+             json_build_object(
+               'tiempoInicio', fragmento.tiempo_inicio,
+               'tiempoFin', fragmento.tiempo_fin,
+               'texto', fragmento.texto
+             )
+             ORDER BY fragmento.tiempo_inicio, fragmento.id
+           ) AS fragmentos
+           FROM academy.fragmentos_transcripcion fragmento
+           WHERE fragmento.transcripcion_id = transcripcion.id
+         ) fragmentos ON TRUE`,
         [response.locals.alumnoId, courseId, contentId],
       );
       const lesson = result.rows[0];
@@ -167,6 +187,7 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
             : {
                 texto: lesson.transcripcion_texto,
                 idioma: lesson.transcripcion_idioma,
+                fragmentos: lesson.transcripcion_fragmentos ?? [],
               },
         },
       });

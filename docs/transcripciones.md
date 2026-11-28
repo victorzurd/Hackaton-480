@@ -6,6 +6,48 @@ Los subtítulos de CS50P están en inglés. Su traducción al español se hace a
 - el **RAG del Tutor IA**, que da preferencia al español si existe ([IA/rag.md](IA/rag.md));
 - los **reels**, que buscan el concepto en todos los fragmentos del vídeo, en cualquier idioma.
 
+## Transcripción sincronizada en las lecciones
+
+Las transcripciones se guardan en la base de datos. Cada registro de `transcripciones` tiene un idioma y pertenece a un contenido; sus fragmentos se guardan en `fragmentos_transcripcion`, con `tiempo_inicio`, `tiempo_fin` y `texto`. Los tiempos son segundos enteros. Cada fragmento referencia una transcripción concreta mediante `transcripcion_id`, por lo que también queda asociado a su idioma.
+
+### Recuperación de los fragmentos
+
+La ruta de lecciones de `src/routes/courses.ts` escoge una transcripción del contenido: prioriza español (`es`), después inglés (`en`) y luego los demás idiomas; en caso de empate, ordena por idioma e identificador y toma la primera. La consulta recupera los fragmentos usando el `id` de esa transcripción seleccionada, de modo que no mezcla idiomas ni transcripciones. Los devuelve en orden de `tiempo_inicio` y, si coinciden, por identificador del fragmento. El frontend recibe cada uno como `tiempoInicio`, `tiempoFin` y `texto`.
+
+### Reproducción y presentación
+
+`web/leccion.ts` representa cada fragmento como un botón independiente con timestamp `MM:SS` y texto. También conecta el panel con el elemento `<video>` nativo: usa `video.currentTime` para identificar el fragmento cuyo intervalo contiene el tiempo actual, considerando el inicio incluido y el final excluido (`tiempoInicio <= currentTime < tiempoFin`).
+
+La actualización se ejecuta al cargar metadatos o cambiar la duración, durante la reproducción (`timeupdate`), al reproducir o pausar y al buscar (`seeking`, `seeked`); también al terminar el vídeo. Al pulsar un fragmento, asigna su `tiempoInicio` a `video.currentTime`; no llama a `play()`, así que no inicia la reproducción.
+
+`web/transcript.ts` contiene las funciones para formatear el timestamp y elegir el fragmento activo. El fragmento activo se resalta con fondo verde claro e indicador lateral. `web/styles.css` limita la altura del panel y le da scroll vertical propio; cuando cambia el fragmento activo, `web/leccion.ts` desplaza ese panel para mantenerlo visible. No repite el desplazamiento mientras siga activo el mismo fragmento.
+
+### Casos especiales
+
+- Si hay texto pero no hay fragmentos temporizados, se conserva la presentación del texto completo.
+- Si el tiempo actual cae fuera de todos los intervalos, no hay fragmento resaltado.
+- Si los intervalos se solapan, se elige el fragmento cuyo `tiempoInicio` sea más reciente.
+- Si varios fragmentos comparten el mismo inicio, se elige el primero en el orden recibido; la consulta del servidor los ordena por identificador para que el desempate sea estable.
+- Al pausar, reanudar, adelantar o retroceder, los eventos del reproductor vuelven a comprobar el tiempo actual y actualizan el resaltado cuando corresponde.
+
+### Archivos de la funcionalidad
+
+| Archivo | Responsabilidad |
+| --- | --- |
+| `src/routes/courses.ts` | Selecciona la transcripción de la lección y devuelve sus fragmentos ordenados. |
+| `web/leccion.ts` | Renderiza los fragmentos y sincroniza el panel con el vídeo. |
+| `web/transcript.ts` | Formatea timestamps y resuelve el índice activo. |
+| `web/leccion.html` | Proporciona la estructura del panel y su región accesible. |
+| `web/styles.css` | Define el scroll, la disposición y el resaltado del fragmento activo. |
+| `tests/routes/courses-lesson.test.ts` | Comprueba la respuesta, el idioma y la asociación y orden de fragmentos; incluye el fallback de texto. |
+| `tests/web/transcript.test.ts` | Prueba límites de intervalos, solapamientos, desempate y formato de timestamps. |
+
+La ruta real de la prueba de lógica es `tests/web/transcript.test.ts` (no `tests/transcript.test.ts`).
+
+### Validación
+
+La última validación de esta implementación registró 255 pruebas superadas con `npm test`, compilación correcta con `npm run build` y ningún problema con `git diff --check`.
+
 ## Por qué con partes numeradas
 
 Si se pega un `.srt` entero en un chat, el LLM suele juntar, saltar o cortar líneas, y los tiempos dejan de cuadrar. Por eso al LLM solo se le envía texto numerado, sin tiempos:

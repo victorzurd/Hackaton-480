@@ -3,7 +3,7 @@
  *
  * - POST /api/tutor/sesiones                 Abre una sesión en un módulo del curso.
  * - GET  /api/tutor/sesiones/:id/mensajes    Historial de la sesión.
- * - POST /api/tutor/sesiones/:id/mensajes    Envía una pregunta y devuelve la respuesta.
+ * - POST /api/tutor/sesiones/:id/mensajes    Envía una pregunta (y la pantalla en la que está) y devuelve la respuesta.
  * - POST /api/tutor/sesiones/:id/cerrar      Cierra la sesión.
  *
  * El texto ya llega transcrito si el alumno habla (la voz se procesa en el navegador).
@@ -14,6 +14,7 @@ import type { Pool } from "pg";
 import type { MensajeGemini } from "../ia/gemini";
 import type { OpcionesCliente } from "../ia/gemini/cliente";
 import { protegerTexto, type DatosAlumno } from "../ia/proteccion";
+import { leerPantalla } from "../ia/rag";
 import { MAX_HISTORIAL, responderTutor, type ModoTutor } from "../ia/tutor";
 import { requerirAlumno } from "../security/sesion-alumno";
 
@@ -165,7 +166,7 @@ export function createTutorRouter({ db, jwtSecret, opcionesIA = {} }: TutorDepen
 
   router.post("/sesiones/:id/mensajes", async (request: Request, response: Response) => {
     const sesionId = request.params.id;
-    const { texto, modo } = (request.body ?? {}) as { texto?: unknown; modo?: unknown };
+    const { texto, modo, pantalla } = (request.body ?? {}) as { texto?: unknown; modo?: unknown; pantalla?: unknown };
     if (!idValido(sesionId)) {
       response.status(400).json({ error: "La sesión indicada no es válida." });
       return;
@@ -239,6 +240,8 @@ export function createTutorRouter({ db, jwtSecret, opcionesIA = {} }: TutorDepen
           historial,
           alumno,
           modo: (modo as ModoTutor | undefined) ?? "texto",
+          // Opcional: si no es una pantalla conocida, se ignora.
+          pantalla: leerPantalla(pantalla),
         },
         opcionesIA,
       );

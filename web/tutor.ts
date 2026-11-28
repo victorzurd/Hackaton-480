@@ -48,8 +48,29 @@ const idOpcional = (valor: string | undefined) => (valor && /^\d{1,19}$/.test(va
 const cursoId = idOpcional(panel.dataset.curso);
 const contenidoId = idOpcional(panel.dataset.contenido);
 
+// Pantalla en la que está el alumno: el servidor busca qué ve en ella (sus cursos, el
+// curso, la lección) para que el tutor entienda «este curso» o «lo que estoy viendo».
+const pagina = panel.dataset.pagina;
+const pantalla =
+  pagina === "cursos"
+    ? { tipo: "cursos" }
+    : pagina === "curso" && cursoId
+      ? { tipo: "curso", cursoId }
+      : pagina === "leccion" && cursoId && contenidoId
+        ? { tipo: "leccion", cursoId, contenidoId }
+        : undefined;
+
+const SUGERENCIAS: Record<string, string[]> = {
+  cursos: ["¿Por qué curso sigo?", "¿Cuánto me queda?", "Ayúdame a repasar mis errores"],
+  curso: ["¿Qué módulo me toca ahora?", "Resúmeme este curso", "Ayúdame a repasar mis errores"],
+};
+
 const $ = <T extends HTMLElement>(selector: string) => panel.querySelector<T>(selector)!;
 const cuerpo = $<HTMLDivElement>(".tutor-main");
+for (const [i, texto] of (SUGERENCIAS[pagina ?? ""] ?? []).entries()) {
+  const chip = panel.querySelectorAll<HTMLButtonElement>(".tutor-chip")[i];
+  if (chip) chip.textContent = texto;
+}
 const moduloTexto = $<HTMLParagraphElement>("#tutor-module");
 const botonNueva = $<HTMLButtonElement>("#tutor-new");
 const panelError = $<HTMLElement>("#tutor-error");
@@ -318,7 +339,7 @@ async function enviar(texto: string, modo: "texto" | "voz"): Promise<string | nu
   try {
     const { estado: codigo, datos } = await api<{ pregunta: string; respuesta: string; rechazada?: boolean }>(
       `/sesiones/${encodeURIComponent(sesionId)}/mensajes`,
-      { texto: limpio, modo },
+      { texto: limpio, modo, ...(pantalla ? { pantalla } : {}) },
     );
     escribiendo.remove();
     if (codigo === 200) {

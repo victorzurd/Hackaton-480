@@ -23,6 +23,8 @@ import { idValido, type BaseDatos } from "./bd";
 import { buscarEnTranscripcion, type FragmentoRelevante } from "./transcripciones";
 
 export type { BaseDatos } from "./bd";
+import { formatearTiempo } from "./formato";
+import { describirPantalla, type Pantalla } from "./pantalla";
 
 export type ConsultaContexto = {
   alumnoId: number | string; // de la sesión, nunca del alumno ni de la IA
@@ -30,9 +32,10 @@ export type ConsultaContexto = {
   moduloId: number | string; // módulo en el que está el alumno
   pregunta: string; // la última pregunta del alumno
   alumno?: DatosAlumno; // para filtrar su nombre en la búsqueda
+  pantalla?: Pantalla; // qué está viendo ahora (validada con leerPantalla)
 };
 
-export type ParteContexto = "modulo" | "transcripcion" | "errores" | "encuesta_inicial" | "progreso";
+export type ParteContexto = "modulo" | "pantalla" | "transcripcion" | "errores" | "encuesta_inicial" | "progreso";
 
 export type ResultadoContexto =
   | { ok: true; contexto: string; incluido: ParteContexto[] }
@@ -48,13 +51,8 @@ const ESTADOS: Record<string, string> = {
   saltado: "saltado (ya lo dominaba)",
 };
 
-// 1680 → "28:00"; 6062 → "1:41:02"
-export function formatearTiempo(segundos: number): string {
-  const total = Math.max(0, Math.floor(segundos));
-  const [h, m, s] = [Math.floor(total / 3600), Math.floor((total % 3600) / 60), total % 60];
-  const dos = (n: number) => String(n).padStart(2, "0");
-  return h ? `${h}:${dos(m)}:${dos(s)}` : `${m}:${dos(s)}`;
-}
+export { formatearTiempo } from "./formato";
+export { leerPantalla, type Pantalla } from "./pantalla";
 
 function textoTranscripcion(fragmentos: FragmentoRelevante[]): string | undefined {
   if (!fragmentos.length) return undefined;
@@ -134,7 +132,8 @@ export async function obtenerContexto(
 
   // 2. Todo lo demás a la vez. Si una parte falla, ya lo ha registrado y se omite.
   const delAlumno = { alumnoId, cursoId };
-  const [transcripcion, errores, encuesta, progreso] = await Promise.all([
+  const [pantalla, transcripcion, errores, encuesta, progreso] = await Promise.all([
+    describirPantalla(db, alumnoId, consulta.pantalla),
     pregunta.trim()
       ? buscarEnTranscripcion(db, { moduloId: Number(moduloId), pregunta, alumno: consulta.alumno }, opciones)
       : undefined,
@@ -146,6 +145,7 @@ export async function obtenerContexto(
   // 3. Por orden de prioridad, mientras quepa.
   const partes: Array<[ParteContexto, string | undefined]> = [
     ["modulo", `## Curso y módulo actual\nCurso: ${curso}\nMódulo ${orden}: ${modulo}`],
+    ["pantalla", pantalla],
     ["transcripcion", transcripcion?.ok ? textoTranscripcion(transcripcion.fragmentos) : undefined],
     ["errores", errores.ok ? textoErrores(errores.datos, String(modulo)) : undefined],
     ["encuesta_inicial", encuesta.ok ? textoEncuesta(encuesta.datos) : undefined],

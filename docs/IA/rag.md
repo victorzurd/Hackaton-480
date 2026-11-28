@@ -60,7 +60,7 @@ await consultarIA({ instrucciones, mensajes, contexto: ctx.contexto, alumno });
 ```
 
 - `alumnoId` es siempre el de la sesión. Pasa el `pool`, no un `client`: las consultas van en paralelo.
-- Incluye, por prioridad: módulo actual, minutos del vídeo relacionados con la pregunta, errores, examen inicial y progreso. Sin ids ni nombres y como máximo 28.000 caracteres.
+- Incluye, por prioridad: módulo actual, pantalla en la que está (opcional, `pantalla`), minutos del vídeo relacionados con la pregunta, errores, examen inicial y progreso. Sin ids ni nombres y como máximo 28.000 caracteres.
 - Si una parte falla o no cabe, se omite y `ctx.incluido` dice qué ha entrado.
 - De momento el contexto ya trae las tres consultas: Gemini no tiene que pedirlas (paso 5).
 
@@ -68,6 +68,7 @@ await consultarIA({ instrucciones, mensajes, contexto: ctx.contexto, alumno });
 | --- | --- |
 | `buscarEnTranscripcion`: minutos del vídeo relacionados con la pregunta | `transcripciones.ts` |
 | `obtenerErrores`, `obtenerEncuestaInicial`, `obtenerProgreso` | `alumno.ts` |
+| `leerPantalla`, `describirPantalla`: qué ve el alumno (sus cursos, un curso, una lección) | `pantalla.ts` |
 | `obtenerContexto`: lo junta todo | `index.ts` |
 
 ## Transcripciones

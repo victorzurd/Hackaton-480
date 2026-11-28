@@ -10,7 +10,7 @@
 import { consultarIA, type MensajeGemini, type MotivoErrorIA } from "../gemini";
 import type { OpcionesCliente } from "../gemini/cliente";
 import type { DatosAlumno } from "../proteccion";
-import { obtenerContexto, type BaseDatos } from "../rag";
+import { obtenerContexto, type BaseDatos, type Pantalla } from "../rag";
 import { comprobarPermitido, type MotivoNoPermitido } from "./permitido";
 
 export type ModoTutor = "texto" | "voz";
@@ -23,6 +23,7 @@ export type ConsultaTutor = {
   historial?: MensajeGemini[]; // mensajes anteriores de la sesión, del más antiguo al más reciente
   alumno?: DatosAlumno;
   modo?: ModoTutor;
+  pantalla?: Pantalla; // qué está viendo el alumno (el tutor flota sobre todas las pantallas)
 };
 
 export type ResultadoTutor =
@@ -37,6 +38,8 @@ const BASE = [
   "Eres el tutor de Python de 480 Academy. Hablas con un alumno del curso indicado en el contexto.",
   "Responde siempre en español, con un tono cercano y paciente, como un profesor particular.",
   "Solo hablas del curso y de programación en Python. Si te preguntan otra cosa, dilo con amabilidad y vuelve al curso.",
+  "El contexto dice en qué pantalla está el alumno: si pregunta por «este curso», «esta lección» o «lo que estoy viendo», se refiere a ella. Úsalo con naturalidad, sin decir «veo que estás en la pantalla…».",
+  "La conversación ya ha empezado: no saludes en cada respuesta.",
   "Usa el contexto: si la explicación aparece en un fragmento del vídeo, cita el minuto (por ejemplo «en el minuto 28:00 del vídeo»).",
   "Si el alumno ha fallado preguntas relacionadas, tenlo en cuenta para explicarle mejor, sin regañarle.",
   "Si el contexto no basta para responder con seguridad, dilo y sugiere qué parte del curso repasar. No inventes.",
@@ -81,6 +84,7 @@ export async function responderTutor(
       moduloId: consulta.moduloId,
       pregunta: consulta.pregunta,
       alumno: consulta.alumno,
+      pantalla: consulta.pantalla,
     },
     opciones,
   );

@@ -125,6 +125,7 @@ function crearPanel(): HTMLElement {
   nuevo.setAttribute("aria-labelledby", "tutor-panel-title");
   nuevo.dataset.curso = curso;
   nuevo.dataset.contenido = contenido;
+  nuevo.dataset.pagina = document.body.dataset.page ?? "";
   nuevo.hidden = true;
   nuevo.innerHTML = VENTANA;
   document.body.append(nuevo);

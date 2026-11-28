@@ -15,6 +15,16 @@ Una **ventana de chat flotante** con bocadillos, abajo a la derecha, en todas la
 
 El tutor habla del módulo de la lección en la que estás. Desde otra pantalla, habla del módulo por el que vas: el primero de tu itinerario con contenidos pendientes.
 
+**Sabe en qué pantalla estás.** Con cada mensaje, la ventana envía `pantalla`:
+
+| Pantalla | Qué ve el tutor |
+|---|---|
+| Mis cursos | Tus cursos y cuántos contenidos llevas de cada uno |
+| Un curso | Sus módulos y tu avance en cada uno |
+| Una lección | El vídeo que estás viendo, su duración y por dónde vas |
+
+Los datos salen de la BD y siempre del alumno de la sesión (`src/ia/rag/pantalla.ts`). Si mandas el id de un curso en el que no estás matriculado, no se añade nada. Las sugerencias de la ventana también cambian según la pantalla.
+
 - **Mascota:** la del mockup (`web/mascota.ts`). Parpadea, escucha, piensa y habla según lo que esté haciendo.
 - **Texto:** Enter envía. Muestra el código con formato.
 - **Dictado:** el micrófono escribe la pregunta y la respuesta se lee en voz alta.
@@ -28,7 +38,7 @@ El tutor habla del módulo de la lección en la que estás. Desde otra pantalla,
 | Método | Ruta | Cuerpo | Respuesta |
 | --- | --- | --- | --- |
 | POST | `/sesiones` | `{ cursoId?, contenidoId? \| moduloId? }` | `{ sesionId, modulo, cursoId }` |
-| POST | `/sesiones/:id/mensajes` | `{ texto, modo: "texto" \| "voz" }` | `{ pregunta, respuesta, rechazada? }` |
+| POST | `/sesiones/:id/mensajes` | `{ texto, modo: "texto" \| "voz", pantalla? }` | `{ pregunta, respuesta, rechazada? }` |
 | GET | `/sesiones/:id/mensajes` | | `{ estado, modulo, mensajes }` |
 | POST | `/sesiones/:id/cerrar` | | `{ estado: "finalizada" }` |
 

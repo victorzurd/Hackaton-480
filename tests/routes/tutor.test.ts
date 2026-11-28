@@ -27,7 +27,7 @@ function bdFalsa(estado: Estado) {
       if (estado.falla && sql.includes(estado.falla)) throw Object.assign(new Error("ana@gmail.com"), { code: "XX000" });
       const filas = (rows: unknown[]) => ({ rows, rowCount: rows.length });
       if (sql.includes("WHERE id = $1 AND activo = TRUE")) return filas([{ ok: 1 }]);
-      if (sql.includes("INSERT INTO academy.sesiones_tutoria")) return filas(estado.matriculado ? [{ id: "55", modulo: "Bucles" }] : []);
+      if (sql.includes("INSERT INTO academy.sesiones_tutoria")) return filas(estado.matriculado ? [{ id: "55", modulo: "Bucles", curso_id: "1" }] : []);
       if (sql.includes("FROM academy.sesiones_tutoria s")) return filas(estado.sesion ? [estado.sesion] : []);
       if (sql.includes("SELECT nombre, apellidos")) return filas([{ nombre: "Ana", apellidos: "García López" }]);
       if (sql.includes("INSERT INTO academy.mensajes_tutoria")) return filas([]);
@@ -98,10 +98,10 @@ describe("abrir sesión", () => {
     await arrancar(db, geminiFalso().opciones);
     assert.deepEqual(await pedir("/sesiones", { cursoId: "1", moduloId: "3" }), {
       estado: 201,
-      cuerpo: { sesionId: "55", modulo: "Bucles" },
+      cuerpo: { sesionId: "55", modulo: "Bucles", cursoId: "1" },
     });
     const insert = llamadas.find(({ sql }) => sql.includes("INSERT INTO academy.sesiones_tutoria"));
-    assert.deepEqual(insert?.values, [ALUMNO, "1", "3", false]);
+    assert.deepEqual(insert?.values, [ALUMNO, "1", "3", null]);
   });
 
   test("también acepta un contenido del módulo, desde la página de la lección", async () => {
@@ -109,7 +109,16 @@ describe("abrir sesión", () => {
     await arrancar(db, geminiFalso().opciones);
     assert.equal((await pedir("/sesiones", { cursoId: "1", contenidoId: "34" })).estado, 201);
     const insert = llamadas.find(({ sql }) => sql.includes("INSERT INTO academy.sesiones_tutoria"));
-    assert.deepEqual(insert?.values, [ALUMNO, "1", "34", true]);
+    assert.deepEqual(insert?.values, [ALUMNO, "1", null, "34"]);
+  });
+
+  test("sin datos, desde cualquier pantalla: el servidor elige curso y módulo", async () => {
+    const { db, llamadas } = bdFalsa({ matriculado: true, mensajes: [] });
+    await arrancar(db, geminiFalso().opciones);
+    assert.equal((await pedir("/sesiones", {})).estado, 201);
+    const insert = llamadas.find(({ sql }) => sql.includes("INSERT INTO academy.sesiones_tutoria"));
+    assert.deepEqual(insert?.values, [ALUMNO, null, null, null]);
+    assert.match(insert!.sql, /ma\.alumno_id = \$1/); // siempre su propia matrícula
   });
 
   test("404 si no está matriculado", async () => {

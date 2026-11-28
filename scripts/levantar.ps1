@@ -171,20 +171,22 @@ for ($i = 0; $i -lt 90; $i++) {
 if (-not $lista) { Detener "La API no responde. Revisa: docker compose logs api" }
 
 # --- Transcripciones de CS50P (para el RAG del Tutor IA) ------------------------
-# Solo la primera vez: si la BD ya las tiene, no se hace nada. Si falla, la app funciona
-# igual, pero el Tutor IA no podrá citar el vídeo.
+# Se importan si faltan las inglesas o, habiendo traducción en media/cs50p, las españolas.
+# Si falla, la app funciona igual, pero el Tutor IA no podrá citar el vídeo.
 Escribir-Paso "Comprobando las transcripciones de los vídeos"
 $anterior = $ErrorActionPreference
 $ErrorActionPreference = "Continue"
 try {
   # Sin comillas dobles dentro: PowerShell 5.1 las pierde al pasarlas a docker.
-  $total = docker compose exec -T db sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB -tAc ''SELECT count(*) FROM academy.transcripciones''' 2> $null
+  # Devuelve "inglés|español", por ejemplo "10|0".
+  $conteo = docker compose exec -T db sh -c 'psql -U $POSTGRES_USER -d $POSTGRES_DB -tAc ''SELECT count(*) FILTER (WHERE idioma = $$en$$), count(*) FILTER (WHERE idioma = $$es$$) FROM academy.transcripciones''' 2> $null
 } finally { $ErrorActionPreference = $anterior }
 
-if ("$total".Trim() -match '^[1-9]\d*$') {
-  Write-Host "  Ya están cargadas ($("$total".Trim()) vídeos)."
-} elseif ("$total".Trim() -ne "0") {
+$hayTraduccion = Test-Path "media\cs50p\lecture-*.es.srt"
+if ("$conteo".Trim() -notmatch '^(\d+)\|(\d+)$') {
   Write-Host "  No se pudo consultar la base de datos; se omiten las transcripciones." -ForegroundColor Yellow
+} elseif ([int]$Matches[1] -gt 0 -and ([int]$Matches[2] -gt 0 -or -not $hayTraduccion)) {
+  Write-Host "  Ya están cargadas ($($Matches[1]) en inglés, $($Matches[2]) en español)."
 } else {
   $faltan = 0..9 | Where-Object { -not (Test-Path "media\cs50p\lecture-$_.srt") }
   if ($faltan) {

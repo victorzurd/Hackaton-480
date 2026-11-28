@@ -11,18 +11,23 @@ flowchart LR
 
 ## Pantalla
 
-`/tutor.html?curso=<id>&contenido=<id>`, con el botón «Pregúntale al Tutor IA» bajo el vídeo de cada lección.
+`/tutor.html`, con el botón flotante **«Tutor IA»** en todas las pantallas con sesión iniciada. Lo añade `web/tutor-boton.ts`: para ponerlo en una pantalla nueva, carga ese script.
 
+El tutor habla del módulo de la lección en la que estás. Desde otra pantalla, habla del módulo por el que vas: el primero de tu itinerario con contenidos pendientes.
+
+- **Mascota:** la del mockup (`web/mascota.ts`). Parpadea, escucha, piensa y habla según lo que esté haciendo.
 - **Texto:** Enter envía. Muestra el código con formato.
-- **Voz:** el micrófono transcribe con el navegador y la respuesta se lee en voz alta. «Conversación por voz» vuelve a escuchar tras cada respuesta.
-- La voz necesita Chrome o Edge. En Firefox solo hay texto.
-- Chrome y Edge suelen transcribir en sus servidores, antes de nuestro filtro: la primera vez se avisa al alumno. Si el navegador puede hacerlo en el dispositivo, se usa eso.
+- **Dictado:** el micrófono escribe la pregunta y la respuesta se lee en voz alta.
+- **Modo conversación** (botón junto a enviar, como en ChatGPT): pantalla completa con la mascota. Escucha, responde en voz alta y vuelve a escuchar. Tocar la mascota la interrumpe.
+- **Saludo con tu nombre:** se pide a `/api/auth/me` y solo se usa en pantalla. Si Gemini responde `[NOMBRE]`, el navegador lo cambia por tu nombre. La IA nunca lo recibe.
+- **Voz en castellano local** (Piper + whisper.cpp, contenedor `voz`): ver [voz-tutor.md](voz-tutor.md). El audio no sale de nuestro servidor.
+- Si el servicio de voz no está, se usa la del navegador (Chrome o Edge; en Firefox solo hay texto). Esa transcribe en servidores de terceros: la primera vez se avisa al alumno.
 
 ## API (`/api/tutor`, con sesión de alumno)
 
 | Método | Ruta | Cuerpo | Respuesta |
 | --- | --- | --- | --- |
-| POST | `/sesiones` | `{ cursoId, contenidoId }` o `{ cursoId, moduloId }` | `{ sesionId, modulo }` |
+| POST | `/sesiones` | `{ cursoId?, contenidoId? \| moduloId? }` | `{ sesionId, modulo, cursoId }` |
 | POST | `/sesiones/:id/mensajes` | `{ texto, modo: "texto" \| "voz" }` | `{ pregunta, respuesta, rechazada? }` |
 | GET | `/sesiones/:id/mensajes` | | `{ estado, modulo, mensajes }` |
 | POST | `/sesiones/:id/cerrar` | | `{ estado: "finalizada" }` |

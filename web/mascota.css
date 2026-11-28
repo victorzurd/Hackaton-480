@@ -1,0 +1,104 @@
+/* Mascota del Tutor IA (web/mascota.ts). */
+
+.mascota {
+  display: block;
+  overflow: visible;
+}
+
+.mascota__cuerpo {
+  transform: rotate(-12deg);
+  transform-box: fill-box;
+  transform-origin: center;
+  transition: transform 0.3s ease;
+}
+
+.mascota__tarjeta {
+  fill: #ffffff;
+  stroke: #dce2dc;
+  stroke-width: 1.5;
+}
+
+.mascota__ojo {
+  fill: none;
+  stroke: #111111;
+  stroke-width: 4.5;
+}
+
+.mascota__ojos,
+.mascota__boca {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.mascota__boca {
+  fill: #111111;
+}
+
+/* Reposo: parpadea de vez en cuando. */
+.mascota--reposo .mascota__ojos {
+  animation: mascota-parpadeo 5s infinite;
+}
+
+/* Escuchando: se endereza, ojos atentos y un halo verde. */
+.mascota--escuchando .mascota__cuerpo {
+  transform: rotate(0deg) scale(1.04);
+}
+
+.mascota--escuchando .mascota__tarjeta {
+  stroke: #20e58a;
+  stroke-width: 3;
+  animation: mascota-halo 1.4s ease-in-out infinite;
+}
+
+.mascota--escuchando .mascota__ojos {
+  transform: scale(1.1);
+}
+
+/* Pensando: mira hacia arriba y se balancea. */
+.mascota--pensando .mascota__ojos {
+  transform: translate(3px, -4px) scale(0.9);
+}
+
+.mascota--pensando .mascota__cuerpo {
+  animation: mascota-balanceo 1.6s ease-in-out infinite;
+}
+
+.mascota--pensando .mascota__boca {
+  transform: scaleX(0.5);
+}
+
+/* Hablando: mueve la boca. */
+.mascota--hablando .mascota__boca {
+  animation: mascota-hablar 0.32s ease-in-out infinite alternate;
+}
+
+.mascota--hablando .mascota__cuerpo {
+  transform: rotate(-6deg);
+}
+
+@keyframes mascota-parpadeo {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.1); }
+}
+
+@keyframes mascota-halo {
+  50% { stroke-opacity: 0.35; }
+}
+
+@keyframes mascota-balanceo {
+  0%, 100% { transform: rotate(-14deg); }
+  50% { transform: rotate(-4deg); }
+}
+
+@keyframes mascota-hablar {
+  from { transform: scaleY(1) scaleX(1); }
+  to { transform: scaleY(2.6) scaleX(0.75); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mascota *,
+  .mascota__cuerpo {
+    animation: none !important;
+    transition: none !important;
+  }
+}

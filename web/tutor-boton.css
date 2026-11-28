@@ -11,8 +11,11 @@
   min-height: 52px;
   padding: 0 20px 0 14px;
   color: #10271c;
+  font: inherit;
   font-weight: 700;
   text-decoration: none;
+  cursor: pointer;
+  border: 0;
   background: var(--brand-green, #20e58a);
   border-radius: 999px;
   box-shadow: 0 6px 20px rgb(16 39 28 / 25%);
@@ -28,6 +31,12 @@
 .tutor-fab:hover {
   box-shadow: 0 8px 24px rgb(16 39 28 / 32%);
   transform: translateY(-2px);
+}
+
+/* Con la ventana abierta, el botón la cierra. */
+.tutor-fab[aria-expanded="true"] {
+  background: var(--brand-paper, #ffffff);
+  box-shadow: 0 4px 14px rgb(16 39 28 / 18%);
 }
 
 .tutor-fab:focus-visible {

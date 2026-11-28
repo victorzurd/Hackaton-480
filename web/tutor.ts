@@ -1,8 +1,9 @@
 /**
- * Pantalla del Tutor IA: chat por texto y por voz, con la mascota del mockup.
+ * Chat del Tutor IA (ventana flotante): texto y voz, con la mascota del mockup.
+ * La ventana la crea `tutor-boton.ts`, que carga este módulo la primera vez que se abre.
  *
  * - Dictado: el micrófono escribe la pregunta.
- * - Modo conversación (como ChatGPT): pantalla completa con la mascota; escucha, responde
+ * - Modo conversación (como ChatGPT): la mascota ocupa la ventana; escucha, responde
  *   en voz alta y vuelve a escuchar.
  *
  * La voz la procesa nuestro servicio local (Piper + whisper.cpp, ver docs/IA/voz-tutor.md);
@@ -41,13 +42,14 @@ const CLAVE_AVISO = "480_tutor_aviso_voz";
 const IDIOMA = "es-ES";
 
 // Los dos son opcionales: sin ellos, el servidor elige el módulo por el que va el alumno.
-const params = new URLSearchParams(window.location.search);
-const idOpcional = (valor: string | null) => (valor && /^\d{1,19}$/.test(valor) ? valor : null);
-const cursoId = idOpcional(params.get("curso"));
-const contenidoId = idOpcional(params.get("contenido"));
+// tutor-boton.ts los deja en la ventana según la página en la que está el alumno.
+const panel = document.querySelector<HTMLElement>("#tutor-panel")!;
+const idOpcional = (valor: string | undefined) => (valor && /^\d{1,19}$/.test(valor) ? valor : null);
+const cursoId = idOpcional(panel.dataset.curso);
+const contenidoId = idOpcional(panel.dataset.contenido);
 
-const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
-const volver = $<HTMLAnchorElement>("#tutor-back");
+const $ = <T extends HTMLElement>(selector: string) => panel.querySelector<T>(selector)!;
+const cuerpo = $<HTMLDivElement>(".tutor-main");
 const moduloTexto = $<HTMLParagraphElement>("#tutor-module");
 const botonNueva = $<HTMLButtonElement>("#tutor-new");
 const panelError = $<HTMLElement>("#tutor-error");
@@ -211,7 +213,7 @@ function anadirMensaje(emisor: Mensaje["emisor"] | "error", texto: string, opcio
   }
   elemento.append(burbuja);
   lista.append(elemento);
-  elemento.scrollIntoView({ behavior: "smooth", block: "end" });
+  cuerpo.scrollTo({ top: cuerpo.scrollHeight, behavior: "smooth" });
   return elemento;
 }
 
@@ -651,7 +653,7 @@ function abrirLlamada(): void {
     llamadaSilencio.setAttribute("aria-pressed", "false");
     llamadaSilencio.classList.remove("tutor-call__button--activo");
     llamada.hidden = false;
-    document.body.classList.add("tutor-en-llamada");
+    panel.classList.add("tutor-panel--llamada");
     const hola = nombre ? `Hola, ${nombre}.` : "Hola.";
     const saludo = `${hola} ¿Qué quieres repasar de ${modulo}?`;
     llamadaTexto.textContent = saludo;
@@ -665,9 +667,9 @@ function cerrarLlamada(): void {
   cancelarEscucha();
   callar();
   llamada.hidden = true;
-  document.body.classList.remove("tutor-en-llamada");
+  panel.classList.remove("tutor-panel--llamada");
   estado("reposo");
-  botonModoVoz.focus();
+  if (!panel.hidden) botonModoVoz.focus();
 }
 
 // --- Eventos ---
@@ -747,23 +749,20 @@ botonNueva.addEventListener("click", async () => {
   guardar(claveSesion(), null);
   await abrirSesion();
 });
-window.addEventListener("pagehide", () => {
+// Al cerrar la ventana (o salir de la página) deja de escuchar y de hablar.
+function pararVoz(): void {
+  cerrarLlamada();
   cancelarEscucha();
   callar();
+  estado("reposo");
+}
+panel.addEventListener("tutor-cerrar", pararVoz);
+window.addEventListener("pagehide", pararVoz);
+panel.addEventListener("tutor-abierto", () => {
+  if (!entrada.disabled) entrada.focus();
 });
 
 // --- Arranque ---
-// «Volver» lleva a la pantalla desde la que se abrió el tutor.
-try {
-  const anterior = document.referrer ? new URL(document.referrer) : null;
-  if (anterior && anterior.origin === window.location.origin && anterior.pathname !== "/tutor.html") {
-    volver.href = anterior.pathname + anterior.search;
-  } else if (cursoId && contenidoId) {
-    volver.href = `/leccion.html?curso=${encodeURIComponent(cursoId)}&contenido=${encodeURIComponent(contenidoId)}`;
-  }
-} catch {
-  /* se queda en /cursos.html */
-}
 actualizarBotones();
 token = leer(CLAVE_TOKEN);
 if (!token) {

@@ -1,10 +1,16 @@
 /**
- * Pantalla del Tutor IA: chat por texto y por voz.
+ * Pantalla del Tutor IA: chat por texto y por voz, con la mascota del mockup.
  *
- * La voz se procesa en el navegador: reconocimiento de voz → texto → API (modo "voz"),
- * y la respuesta se lee con la síntesis de voz del sistema. Al servidor solo llega texto.
+ * - Dictado: el micrófono escribe la pregunta.
+ * - Modo conversación (como ChatGPT): pantalla completa con la mascota; escucha, responde
+ *   en voz alta y vuelve a escuchar.
+ *
+ * La voz la procesa nuestro servicio local (Piper + whisper.cpp, ver docs/IA/voz-tutor.md);
+ * si no está, la del navegador. El nombre del alumno solo se usa aquí, en pantalla:
+ * nunca se envía a la IA.
  */
-export {}; // módulo: sus variables no chocan con las de otras páginas
+import { cambiarEstado, crearMascota, type EstadoMascota } from "./mascota.js";
+import { Locutor, dividirEnFrases, grabarFrase, type Grabacion } from "./voz-local.js";
 
 // --- Tipos mínimos del reconocimiento de voz (no están en la librería DOM de TypeScript) ---
 type ResultadoVoz = { isFinal: boolean; 0: { transcript: string } };
@@ -31,11 +37,14 @@ type Mensaje = { emisor: "alumno" | "asistente"; mensaje: string };
 type Respuesta<T> = T & { error?: string };
 
 const CLAVE_TOKEN = "480_access_token";
+const CLAVE_AVISO = "480_tutor_aviso_voz";
 const IDIOMA = "es-ES";
 
+// Los dos son opcionales: sin ellos, el servidor elige el módulo por el que va el alumno.
 const params = new URLSearchParams(window.location.search);
-const cursoId = params.get("curso");
-const contenidoId = params.get("contenido");
+const idOpcional = (valor: string | null) => (valor && /^\d{1,19}$/.test(valor) ? valor : null);
+const cursoId = idOpcional(params.get("curso"));
+const contenidoId = idOpcional(params.get("contenido"));
 
 const $ = <T extends HTMLElement>(selector: string) => document.querySelector<T>(selector)!;
 const volver = $<HTMLAnchorElement>("#tutor-back");
@@ -50,16 +59,34 @@ const formulario = $<HTMLFormElement>("#tutor-form");
 const entrada = $<HTMLTextAreaElement>("#tutor-input");
 const botonMic = $<HTMLButtonElement>("#tutor-mic");
 const botonEnviar = $<HTMLButtonElement>("#tutor-send");
+const botonModoVoz = $<HTMLButtonElement>("#tutor-voice-mode");
 const avisoVoz = $<HTMLDivElement>("#tutor-voice-notice");
 const aceptarVoz = $<HTMLButtonElement>("#tutor-voice-accept");
 const cancelarVoz = $<HTMLButtonElement>("#tutor-voice-cancel");
-const etiquetaConversacion = $<HTMLLabelElement>("#tutor-conversation-label");
-const casillaConversacion = $<HTMLInputElement>("#tutor-conversation");
 const casillaLeer = $<HTMLInputElement>("#tutor-speak");
+const llamada = $<HTMLElement>("#tutor-call");
+const llamadaModulo = $<HTMLParagraphElement>("#tutor-call-module");
+const llamadaMascota = $<HTMLButtonElement>("#tutor-call-mascota");
+const llamadaEstado = $<HTMLParagraphElement>("#tutor-call-state");
+const llamadaTexto = $<HTMLParagraphElement>("#tutor-call-text");
+const llamadaSilencio = $<HTMLButtonElement>("#tutor-call-mute");
+const llamadaFin = $<HTMLButtonElement>("#tutor-call-end");
+
+// Mascotas: cabecera y modo conversación.
+const mascotaCabecera = crearMascota();
+$<HTMLSpanElement>("#tutor-top-mascota").append(mascotaCabecera);
+const mascotaGrande = crearMascota("mascota--grande");
+llamadaMascota.append(mascotaGrande);
 
 let token: string | null = null;
 let sesionId: string | null = null;
+let nombre = ""; // nombre de pila del alumno, solo para la pantalla
+let modulo = "";
 let enviando = false;
+// Modo conversación
+let enLlamada = false;
+let silenciado = false;
+let intentosSinVoz = 0;
 
 // --- Almacenamiento del navegador: puede fallar (modo privado), nunca es imprescindible ---
 function leer(clave: string, almacen: Storage | undefined = window.sessionStorage): string | null {
@@ -77,9 +104,20 @@ function guardar(clave: string, valor: string | null, almacen: Storage | undefin
     /* sin almacenamiento: no pasa nada */
   }
 }
-const claveSesion = () => `480_tutor_sesion_${cursoId}_${contenidoId}`;
+const claveSesion = () => `480_tutor_sesion_${cursoId ?? "auto"}_${contenidoId ?? "auto"}`;
 
-// --- Utilidades de interfaz ---
+// La IA ve «[NOMBRE]» en lugar del nombre. En pantalla se muestra el nombre real.
+function personalizar(texto: string): string {
+  return texto.replace(/\[NOMBRE\]/g, nombre || "");
+}
+
+// --- Estado de la interfaz ---
+function estado(nuevo: EstadoMascota, texto?: string): void {
+  cambiarEstado(mascotaCabecera, nuevo);
+  cambiarEstado(mascotaGrande, nuevo);
+  if (texto !== undefined) llamadaEstado.textContent = texto;
+}
+
 function mostrarError(texto: string, { login = false } = {}): void {
   mensajeError.textContent = texto;
   enlaceLogin.hidden = !login;
@@ -90,7 +128,17 @@ function habilitar(activo: boolean): void {
   entrada.disabled = !activo;
   botonEnviar.disabled = !activo;
   botonMic.disabled = !activo;
+  botonModoVoz.disabled = !activo;
   sugerencias.querySelectorAll("button").forEach((boton) => (boton.disabled = !activo));
+}
+
+// Como en ChatGPT: con texto se ve «enviar»; vacío, el botón del modo conversación.
+// Sin reconocimiento de voz (Firefox), «enviar» se ve siempre.
+function actualizarBotones(): void {
+  const hayTexto = entrada.value.trim().length > 0;
+  const hayVoz = Boolean(botonModoVoz.dataset.disponible);
+  botonEnviar.hidden = hayVoz && !hayTexto;
+  botonModoVoz.hidden = !hayVoz || hayTexto;
 }
 
 // Texto seguro con formato mínimo: bloques ```código```, `código` y saltos de línea.
@@ -125,14 +173,24 @@ function pintarTexto(contenedor: HTMLElement, texto: string): void {
   });
 }
 
+function iconoAltavoz(): SVGSVGElement {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const trazo = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  trazo.setAttribute("d", "M4 9h4l5-4v14l-5-4H4V9zm12.5 3a4.5 4.5 0 0 0-2.5-4v8a4.5 4.5 0 0 0 2.5-4zM14 3.2v2.1a7 7 0 0 1 0 13.4v2.1a9 9 0 0 0 0-17.6z");
+  svg.append(trazo);
+  return svg;
+}
+
 function anadirMensaje(emisor: Mensaje["emisor"] | "error", texto: string, opciones: { rechazada?: boolean } = {}): HTMLLIElement {
   const elemento = document.createElement("li");
   elemento.className = `tutor-message tutor-message--${emisor}${opciones.rechazada ? " tutor-message--rechazada" : ""}`;
   if (emisor !== "alumno") {
     const avatar = document.createElement("span");
     avatar.className = "tutor-message__avatar";
-    avatar.setAttribute("aria-hidden", "true");
-    avatar.textContent = emisor === "error" ? "!" : "480";
+    if (emisor === "error") avatar.textContent = "!";
+    else avatar.append(crearMascota());
     elemento.append(avatar);
   }
   const burbuja = document.createElement("div");
@@ -141,13 +199,14 @@ function anadirMensaje(emisor: Mensaje["emisor"] | "error", texto: string, opcio
   etiqueta.className = "sr-only";
   etiqueta.textContent = emisor === "alumno" ? "Tú: " : emisor === "error" ? "Aviso: " : "Tutor: ";
   burbuja.append(etiqueta);
-  pintarTexto(burbuja, texto);
+  const visible = emisor === "asistente" ? personalizar(texto) : texto;
+  pintarTexto(burbuja, visible);
   if (emisor === "asistente" && "speechSynthesis" in window) {
     const escuchar = document.createElement("button");
     escuchar.type = "button";
     escuchar.className = "tutor-message__listen";
-    escuchar.textContent = "🔊 Escuchar";
-    escuchar.addEventListener("click", () => hablar(texto));
+    escuchar.append(iconoAltavoz(), "Escuchar");
+    escuchar.addEventListener("click", () => hablar(visible));
     burbuja.append(escuchar);
   }
   elemento.append(burbuja);
@@ -156,16 +215,23 @@ function anadirMensaje(emisor: Mensaje["emisor"] | "error", texto: string, opcio
   return elemento;
 }
 
-function saludar(modulo: string): void {
+function saludar(): void {
+  const hola = nombre ? `¡Hola, ${nombre}!` : "¡Hola!";
   anadirMensaje(
     "asistente",
-    `¡Hola! Soy tu tutor de aprendizaje para «${modulo}». Puedo explicarte un concepto, darte ejemplos o repasar contigo lo que has fallado. ¿Por dónde empezamos?`,
+    `${hola} Soy tu tutor de aprendizaje para «${modulo}». Puedo explicarte un concepto, darte ejemplos o repasar contigo lo que has fallado. ¿Por dónde empezamos?`,
   );
+}
+
+function ponerModulo(titulo: string): void {
+  modulo = titulo;
+  moduloTexto.textContent = titulo;
+  llamadaModulo.textContent = titulo;
 }
 
 // --- API ---
 async function api<T>(ruta: string, cuerpo?: unknown): Promise<{ estado: number; datos: Respuesta<T> }> {
-  const respuesta = await fetch(`/api/tutor${ruta}`, {
+  const respuesta = await fetch(ruta.startsWith("/api/") ? ruta : `/api/tutor${ruta}`, {
     method: cuerpo === undefined ? "GET" : "POST",
     headers: { Authorization: `Bearer ${token}`, ...(cuerpo === undefined ? {} : { "Content-Type": "application/json" }) },
     body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo),
@@ -173,40 +239,55 @@ async function api<T>(ruta: string, cuerpo?: unknown): Promise<{ estado: number;
   const datos = (await respuesta.json().catch(() => ({}))) as Respuesta<T>;
   if (respuesta.status === 401) {
     guardar(CLAVE_TOKEN, null);
+    cerrarLlamada();
     mostrarError("Tu sesión ha caducado. Vuelve a iniciar sesión.", { login: true });
     habilitar(false);
   }
   return { estado: respuesta.status, datos };
 }
 
+// Solo el nombre de pila, para el saludo. No sale del navegador.
+async function cargarNombre(): Promise<void> {
+  try {
+    const { estado: codigo, datos } = await api<{ usuario?: { nombreCompleto?: string } }>("/api/auth/me");
+    if (codigo === 200) nombre = datos.usuario?.nombreCompleto?.trim().split(/\s+/)[0] ?? "";
+  } catch {
+    nombre = "";
+  }
+}
+
 async function abrirSesion(): Promise<void> {
-  const { estado, datos } = await api<{ sesionId: string; modulo: string }>("/sesiones", { cursoId, contenidoId });
-  if (estado !== 201) {
-    if (estado !== 401) mostrarError(datos.error ?? "No se pudo conectar con el tutor.");
+  const { estado: codigo, datos } = await api<{ sesionId: string; modulo: string }>("/sesiones", {
+    ...(cursoId ? { cursoId } : {}),
+    ...(contenidoId ? { contenidoId } : {}),
+  });
+  if (codigo !== 201) {
+    if (codigo !== 401) mostrarError(datos.error ?? "No se pudo conectar con el tutor.");
     return;
   }
   sesionId = datos.sesionId;
   guardar(claveSesion(), sesionId);
-  moduloTexto.textContent = datos.modulo;
+  ponerModulo(datos.modulo);
   lista.replaceChildren();
-  saludar(datos.modulo);
+  saludar();
   sugerencias.hidden = false;
   botonNueva.hidden = false;
   habilitar(true);
 }
 
-// Recupera la conversación de esta lección si sigue abierta; si no, abre una nueva.
+// Recupera la conversación si sigue abierta; si no, abre una nueva.
 async function iniciar(): Promise<void> {
+  await cargarNombre();
   const guardada = leer(claveSesion());
   if (guardada) {
-    const { estado, datos } = await api<{ estado: string; modulo: string; mensajes: Mensaje[] }>(
+    const { estado: codigo, datos } = await api<{ estado: string; modulo: string; mensajes: Mensaje[] }>(
       `/sesiones/${encodeURIComponent(guardada)}/mensajes`,
     );
-    if (estado === 401) return;
-    if (estado === 200 && datos.estado === "activa") {
+    if (codigo === 401) return;
+    if (codigo === 200 && datos.estado === "activa") {
       sesionId = guardada;
-      moduloTexto.textContent = datos.modulo;
-      saludar(datos.modulo);
+      ponerModulo(datos.modulo);
+      saludar();
       datos.mensajes.forEach((m) => anadirMensaje(m.emisor, m.mensaje));
       sugerencias.hidden = datos.mensajes.length > 0;
       botonNueva.hidden = false;
@@ -217,26 +298,28 @@ async function iniciar(): Promise<void> {
   await abrirSesion();
 }
 
-async function enviar(texto: string, modo: "texto" | "voz"): Promise<void> {
+// Devuelve la respuesta (ya personalizada) o null si no la hay.
+async function enviar(texto: string, modo: "texto" | "voz"): Promise<string | null> {
   const limpio = texto.trim();
-  if (!limpio || !sesionId || enviando) return;
+  if (!limpio || !sesionId || enviando) return null;
   enviando = true;
   habilitar(false);
   sugerencias.hidden = true;
   entrada.value = "";
   ajustarAltura();
+  estado("pensando", "Pensando…");
 
   const propio = anadirMensaje("alumno", limpio);
   const escribiendo = anadirMensaje("asistente", "Pensando…");
   escribiendo.classList.add("tutor-message--pensando");
 
   try {
-    const { estado, datos } = await api<{ pregunta: string; respuesta: string; rechazada?: boolean }>(
+    const { estado: codigo, datos } = await api<{ pregunta: string; respuesta: string; rechazada?: boolean }>(
       `/sesiones/${encodeURIComponent(sesionId)}/mensajes`,
       { texto: limpio, modo },
     );
     escribiendo.remove();
-    if (estado === 200) {
+    if (codigo === 200) {
       // Se muestra la pregunta tal como se guardó (con los datos personales ocultos).
       if (datos.pregunta !== limpio) {
         const burbuja = propio.querySelector<HTMLElement>(".tutor-message__bubble")!;
@@ -244,59 +327,144 @@ async function enviar(texto: string, modo: "texto" | "voz"): Promise<void> {
         pintarTexto(burbuja, datos.pregunta);
       }
       anadirMensaje("asistente", datos.respuesta, { rechazada: datos.rechazada });
-      if (modo === "voz" || casillaLeer.checked) hablar(datos.respuesta, modo === "voz");
-    } else if (estado === 409) {
+      return personalizar(datos.respuesta);
+    }
+    if (codigo === 409) {
       anadirMensaje("error", "Esta conversación se cerró. Empezamos una nueva.");
       await abrirSesion();
-    } else if (estado !== 401) {
+    } else if (codigo !== 401) {
       anadirMensaje("error", datos.error ?? "No se pudo enviar tu pregunta.");
     }
+    return null;
   } catch {
     escribiendo.remove();
     anadirMensaje("error", "No hay conexión. Revisa tu red e inténtalo de nuevo.");
+    return null;
   } finally {
     enviando = false;
     if (sesionId && panelError.hidden) habilitar(true);
-    if (modo === "texto") entrada.focus();
+    actualizarBotones();
+    if (!enLlamada) estado("reposo");
   }
 }
 
-// --- Voz: salida ---
+async function enviarEscrito(texto: string): Promise<void> {
+  const respuesta = await enviar(texto, "texto");
+  if (respuesta && casillaLeer.checked) hablar(respuesta);
+  if (!enLlamada) entrada.focus();
+}
+
+// --- Voz ---
+// Con el servicio de voz local (Piper + whisper.cpp, en nuestro servidor) se usa ese:
+// suena natural y no depende de Google. Si no está, se usa la voz del navegador.
+let vozServidor = false;
+const puedeGrabar = Boolean(navigator.mediaDevices?.getUserMedia) && "AudioContext" in window;
+const usaGrabadora = () => vozServidor && puedeGrabar;
+let pendienteTrasAviso: (() => void) | null = null;
+
 // Quita el formato que no tiene sentido leído en voz alta.
 function textoParaLeer(texto: string): string {
   return texto
-    .replace(/```[\s\S]*?```/g, " (te dejo el código en el chat) ")
+    .replace(/```[\s\S]*?```/g, " Te dejo el código en el chat. ")
     .replace(/[`*_#>]/g, "")
     .replace(/\s+/g, " ")
     .trim();
 }
 
-function hablar(texto: string, seguirEscuchando = false): void {
-  if (!("speechSynthesis" in window)) return;
-  window.speechSynthesis.cancel();
-  const frase = new SpeechSynthesisUtterance(textoParaLeer(texto));
-  frase.lang = IDIOMA;
-  const voz = window.speechSynthesis.getVoices().find((v) => v.lang.replace("_", "-").startsWith("es"));
-  if (voz) frase.voice = voz;
-  frase.rate = 1.05;
-  frase.onend = () => {
-    if (seguirEscuchando && casillaConversacion.checked) escuchar();
-  };
-  window.speechSynthesis.speak(frase);
+const locutor = new Locutor(async (frase) => {
+  const respuesta = await fetch("/api/tutor/voz/hablar", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ texto: frase }),
+  });
+  if (!respuesta.ok) throw new Error(`voz ${respuesta.status}`);
+  return respuesta.blob();
+});
+
+// Voz del navegador (respaldo): la más natural en castellano que haya.
+let vozEspanola: SpeechSynthesisVoice | undefined;
+function elegirVoz(): void {
+  const voces = (window.speechSynthesis?.getVoices() ?? []).filter((v) => v.lang.toLowerCase().startsWith("es"));
+  const puntos = (v: SpeechSynthesisVoice) =>
+    (/natural|online|neural/i.test(v.name) ? 4 : 0) + (/google/i.test(v.name) ? 2 : 0) + (v.lang.replace("_", "-") === IDIOMA ? 1 : 0);
+  vozEspanola = voces.sort((a, b) => puntos(b) - puntos(a))[0];
+}
+if ("speechSynthesis" in window) {
+  elegirVoz();
+  window.speechSynthesis.addEventListener?.("voiceschanged", elegirVoz);
 }
 
-// --- Voz: entrada ---
+function hablarConNavegador(frases: string[], alTerminar: () => void): void {
+  if (!("speechSynthesis" in window)) {
+    alTerminar();
+    return;
+  }
+  // Frase a frase: Chrome corta las locuciones muy largas.
+  frases.forEach((frase, indice) => {
+    const locucion = new SpeechSynthesisUtterance(frase);
+    locucion.lang = IDIOMA;
+    if (vozEspanola) locucion.voice = vozEspanola;
+    if (indice === frases.length - 1) locucion.onend = locucion.onerror = () => alTerminar();
+    window.speechSynthesis.speak(locucion);
+  });
+}
+
+let turnoHabla = 0;
+// Lee el texto en voz alta y avisa al terminar (no si se interrumpe).
+function hablar(texto: string, alTerminar?: () => void): void {
+  callar();
+  const frases = dividirEnFrases(textoParaLeer(texto));
+  if (!frases.length) {
+    alTerminar?.();
+    return;
+  }
+  const turno = ++turnoHabla;
+  const terminar = () => {
+    if (turno !== turnoHabla) return;
+    estado("reposo", enLlamada ? "Toca para hablar" : undefined);
+    alTerminar?.();
+  };
+  estado("hablando", "Hablando…");
+  if (!vozServidor) {
+    hablarConNavegador(frases, terminar);
+    return;
+  }
+  void locutor.leer(frases).then((completo) => {
+    if (turno !== turnoHabla) return; // interrumpido
+    if (completo) terminar();
+    else {
+      console.warn("Tutor IA: la voz local ha fallado; se usa la del navegador.");
+      hablarConNavegador(frases, terminar);
+    }
+  });
+}
+
+function callar(): void {
+  turnoHabla++;
+  locutor.callar();
+  window.speechSynthesis?.cancel();
+}
+
+// --- Escuchar ---
 const Reconocimiento = ((window as unknown as Record<string, unknown>).SpeechRecognition ??
   (window as unknown as Record<string, unknown>).webkitSpeechRecognition) as ClaseReconocedor | undefined;
 let reconocedor: Reconocedor | null = null;
+let grabacion: Grabacion | null = null;
 let escuchando = false;
 let local = false; // el navegador reconoce la voz en el propio dispositivo
-const CLAVE_AVISO = "480_tutor_aviso_voz";
 
 async function prepararVoz(): Promise<void> {
-  if (!Reconocimiento) return; // Firefox, por ejemplo: solo texto
+  try {
+    const { estado: codigo, datos } = await api<{ disponible?: boolean }>("/voz");
+    vozServidor = codigo === 200 && datos.disponible === true;
+  } catch {
+    vozServidor = false;
+  }
+  if (!usaGrabadora() && !Reconocimiento) return; // sin forma de escuchar: solo texto
   botonMic.hidden = false;
-  etiquetaConversacion.hidden = false;
+  botonModoVoz.dataset.disponible = "1";
+  actualizarBotones();
+  if (usaGrabadora() || !Reconocimiento) return;
   try {
     const disponibilidad = await Reconocimiento.available?.({ langs: [IDIOMA], processLocally: true });
     local = disponibilidad === "available";
@@ -305,122 +473,302 @@ async function prepararVoz(): Promise<void> {
   }
 }
 
-function escuchar(): void {
-  if (!Reconocimiento || escuchando || enviando || !sesionId) return;
-  if (!local && leer(CLAVE_AVISO, window.localStorage) !== "aceptado") {
-    avisoVoz.hidden = false;
-    aceptarVoz.focus();
+// El aviso de privacidad solo hace falta si la voz la procesa un tercero (Google).
+function conPermisoDeVoz(accion: () => void): void {
+  if (usaGrabadora() || local || leer(CLAVE_AVISO, window.localStorage) === "aceptado") {
+    accion();
     return;
   }
-  window.speechSynthesis?.cancel();
+  pendienteTrasAviso = accion;
+  avisoVoz.hidden = false;
+  aceptarVoz.focus();
+}
 
-  reconocedor = new Reconocimiento();
-  reconocedor.lang = IDIOMA;
-  reconocedor.interimResults = true;
-  reconocedor.continuous = false;
-  if (local) reconocedor.processLocally = true;
+function errorDeMicrofono(): void {
+  cerrarLlamada();
+  anadirMensaje("error", "No puedo usar el micrófono. Revisa el permiso en el candado de la barra de direcciones.");
+}
 
-  let final = "";
-  reconocedor.onresult = (evento) => {
-    let provisional = "";
-    for (let i = evento.resultIndex; i < evento.results.length; i++) {
-      const resultado = evento.results[i];
-      if (resultado.isFinal) final += resultado[0].transcript;
-      else provisional += resultado[0].transcript;
-    }
-    entrada.value = (final + provisional).trim();
-    ajustarAltura();
-  };
-  reconocedor.onerror = (evento) => {
-    if (evento.error === "not-allowed" || evento.error === "service-not-allowed") {
-      anadirMensaje("error", "No tengo permiso para usar el micrófono. Puedes activarlo en el candado de la barra de direcciones.");
-      casillaConversacion.checked = false;
-    } else if (evento.error !== "no-speech" && evento.error !== "aborted") {
-      anadirMensaje("error", "No te he entendido bien. Prueba otra vez o escribe tu pregunta.");
-    }
-  };
-  reconocedor.onend = () => {
-    escuchando = false;
-    botonMic.classList.remove("tutor-form__mic--activo");
-    botonMic.setAttribute("aria-pressed", "false");
-    botonMic.setAttribute("aria-label", "Hablar con el tutor");
-    if (final.trim()) void enviar(final, "voz");
-  };
+// Escucha una frase. Devuelve lo que se ha dicho (vacío si nada).
+function escucharFrase(alEscribir: (texto: string) => void): Promise<string> {
+  if (escuchando) return Promise.resolve("");
+  callar();
+  return usaGrabadora() ? escucharConServidor(alEscribir) : escucharConNavegador(alEscribir);
+}
 
+async function escucharConServidor(alEscribir: (texto: string) => void): Promise<string> {
   escuchando = true;
-  botonMic.classList.add("tutor-form__mic--activo");
-  botonMic.setAttribute("aria-pressed", "true");
-  botonMic.setAttribute("aria-label", "Dejar de escuchar");
-  entrada.value = "";
-  entrada.placeholder = "Te escucho…";
   try {
-    reconocedor.start();
+    try {
+      grabacion = await grabarFrase();
+    } catch {
+      errorDeMicrofono();
+      return "";
+    }
+    const audio = await grabacion.resultado;
+    grabacion = null;
+    if (!audio) return "";
+    estado("pensando", "Transcribiendo…");
+    const respuesta = await fetch("/api/tutor/voz/escuchar", {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "audio/wav" },
+      body: audio,
+    });
+    const datos = (await respuesta.json().catch(() => ({}))) as { texto?: string };
+    if (!respuesta.ok || typeof datos.texto !== "string") {
+      anadirMensaje("error", "No he podido entenderte. Inténtalo otra vez o escribe tu pregunta.");
+      return "";
+    }
+    const texto = datos.texto.trim();
+    if (texto) alEscribir(texto);
+    return texto;
   } catch {
+    anadirMensaje("error", "No hay conexión con el servidor. Revisa tu red.");
+    return "";
+  } finally {
+    grabacion = null;
     escuchando = false;
   }
+}
+
+function escucharConNavegador(alEscribir: (texto: string) => void): Promise<string> {
+  return new Promise((resolver) => {
+    if (!Reconocimiento) {
+      resolver("");
+      return;
+    }
+    reconocedor = new Reconocimiento();
+    reconocedor.lang = IDIOMA;
+    reconocedor.interimResults = true;
+    reconocedor.continuous = false;
+    if (local) reconocedor.processLocally = true;
+
+    let final = "";
+    reconocedor.onresult = (evento) => {
+      let provisional = "";
+      for (let i = evento.resultIndex; i < evento.results.length; i++) {
+        const resultado = evento.results[i];
+        if (resultado.isFinal) final += resultado[0].transcript;
+        else provisional += resultado[0].transcript;
+      }
+      alEscribir((final + provisional).trim());
+    };
+    reconocedor.onerror = (evento) => {
+      if (evento.error === "not-allowed" || evento.error === "service-not-allowed") {
+        errorDeMicrofono();
+      } else if (evento.error === "network") {
+        // El reconocimiento de Chrome se hace en servidores de Google.
+        anadirMensaje("error", "El navegador no consigue conectar con su servicio de voz. Puedes escribir tu pregunta.");
+      }
+    };
+    reconocedor.onend = () => {
+      escuchando = false;
+      reconocedor = null;
+      resolver(final.trim());
+    };
+    escuchando = true;
+    try {
+      reconocedor.start();
+    } catch {
+      escuchando = false;
+      resolver("");
+    }
+  });
+}
+
+// Termina de escuchar y procesa lo dicho.
+function pararEscucha(): void {
+  grabacion?.parar();
+  reconocedor?.stop();
+}
+
+// Deja de escuchar y descarta lo dicho.
+function cancelarEscucha(): void {
+  grabacion?.cancelar();
+  reconocedor?.abort();
+}
+
+// Dictado: el micrófono del chat escribe la pregunta y la envía.
+async function dictar(): Promise<void> {
+  if (escuchando) {
+    pararEscucha();
+    return;
+  }
+  botonMic.classList.add("tutor-form__mic--activo");
+  botonMic.setAttribute("aria-pressed", "true");
+  entrada.placeholder = "Te escucho…";
+  estado("escuchando");
+  const dicho = await escucharFrase((texto) => {
+    entrada.value = texto;
+    ajustarAltura();
+  });
+  botonMic.classList.remove("tutor-form__mic--activo");
+  botonMic.setAttribute("aria-pressed", "false");
+  entrada.placeholder = "¿Puedes explicarme qué es…?";
+  estado("reposo");
+  if (dicho) {
+    const respuesta = await enviar(dicho, "voz");
+    if (respuesta) hablar(respuesta);
+  }
+}
+
+// --- Modo conversación (pantalla completa, como ChatGPT) ---
+
+async function turnoDeEscucha(): Promise<void> {
+  if (!enLlamada || silenciado || escuchando || enviando) return;
+  estado("escuchando", "Te escucho…");
+  llamadaTexto.textContent = "";
+  const dicho = await escucharFrase((texto) => (llamadaTexto.textContent = texto));
+  if (!enLlamada) return;
+
+  if (!dicho) {
+    // Silencio: lo intenta un par de veces y después espera a que toque la mascota.
+    intentosSinVoz++;
+    if (intentosSinVoz < 3 && !silenciado) void turnoDeEscucha();
+    else estado("reposo", silenciado ? "Micrófono silenciado" : "Toca para hablar");
+    return;
+  }
+  intentosSinVoz = 0;
+  llamadaTexto.textContent = dicho;
+  const respuesta = await enviar(dicho, "voz");
+  if (!enLlamada) return;
+  if (!respuesta) {
+    estado("reposo", "No he podido responder. Toca para intentarlo otra vez.");
+    return;
+  }
+  llamadaTexto.textContent = respuesta;
+  hablar(respuesta, () => {
+    if (enLlamada && !silenciado) void turnoDeEscucha();
+  });
+}
+
+function abrirLlamada(): void {
+  if (!sesionId) return;
+  conPermisoDeVoz(() => {
+    enLlamada = true;
+    silenciado = false;
+    intentosSinVoz = 0;
+    llamadaSilencio.setAttribute("aria-pressed", "false");
+    llamadaSilencio.classList.remove("tutor-call__button--activo");
+    llamada.hidden = false;
+    document.body.classList.add("tutor-en-llamada");
+    const hola = nombre ? `Hola, ${nombre}.` : "Hola.";
+    const saludo = `${hola} ¿Qué quieres repasar de ${modulo}?`;
+    llamadaTexto.textContent = saludo;
+    hablar(saludo, () => void turnoDeEscucha());
+  });
+}
+
+function cerrarLlamada(): void {
+  if (!enLlamada) return;
+  enLlamada = false;
+  cancelarEscucha();
+  callar();
+  llamada.hidden = true;
+  document.body.classList.remove("tutor-en-llamada");
+  estado("reposo");
+  botonModoVoz.focus();
 }
 
 // --- Eventos ---
 function ajustarAltura(): void {
   entrada.style.height = "auto";
   entrada.style.height = `${Math.min(entrada.scrollHeight, 140)}px`;
+  actualizarBotones();
 }
 
 formulario.addEventListener("submit", (evento) => {
   evento.preventDefault();
-  void enviar(entrada.value, "texto");
+  void enviarEscrito(entrada.value);
 });
 entrada.addEventListener("input", ajustarAltura);
 entrada.addEventListener("keydown", (evento) => {
   if (evento.key === "Enter" && !evento.shiftKey) {
     evento.preventDefault();
-    formulario.requestSubmit();
+    if (entrada.value.trim()) formulario.requestSubmit();
   }
 });
 sugerencias.addEventListener("click", (evento) => {
   const boton = (evento.target as HTMLElement).closest("button");
-  if (boton?.textContent) void enviar(boton.textContent, "texto");
+  if (boton?.textContent) void enviarEscrito(boton.textContent);
 });
-botonMic.addEventListener("click", () => {
-  if (escuchando) reconocedor?.stop();
-  else escuchar();
-});
+botonMic.addEventListener("click", () => conPermisoDeVoz(() => void dictar()));
+botonModoVoz.addEventListener("click", abrirLlamada);
+
 aceptarVoz.addEventListener("click", () => {
   guardar(CLAVE_AVISO, "aceptado", window.localStorage);
   avisoVoz.hidden = true;
-  escuchar();
+  const accion = pendienteTrasAviso;
+  pendienteTrasAviso = null;
+  accion?.();
 });
 cancelarVoz.addEventListener("click", () => {
   avisoVoz.hidden = true;
-  casillaConversacion.checked = false;
+  pendienteTrasAviso = null;
   entrada.focus();
 });
-casillaConversacion.addEventListener("change", () => {
-  if (casillaConversacion.checked) {
-    casillaLeer.checked = true;
-    escuchar();
+
+// En la llamada: tocar la mascota interrumpe al tutor o vuelve a escuchar.
+llamadaMascota.addEventListener("click", () => {
+  if (!enLlamada || enviando) return;
+  if (escuchando) {
+    pararEscucha();
+    return;
+  }
+  callar();
+  silenciado = false;
+  llamadaSilencio.setAttribute("aria-pressed", "false");
+  llamadaSilencio.classList.remove("tutor-call__button--activo");
+  intentosSinVoz = 0;
+  void turnoDeEscucha();
+});
+llamadaSilencio.addEventListener("click", () => {
+  silenciado = !silenciado;
+  llamadaSilencio.setAttribute("aria-pressed", String(silenciado));
+  llamadaSilencio.setAttribute("aria-label", silenciado ? "Activar el micrófono" : "Silenciar el micrófono");
+  llamadaSilencio.classList.toggle("tutor-call__button--activo", silenciado);
+  if (silenciado) {
+    cancelarEscucha();
+    estado("reposo", "Micrófono silenciado");
+  } else {
+    intentosSinVoz = 0;
+    void turnoDeEscucha();
   }
 });
+llamadaFin.addEventListener("click", cerrarLlamada);
+document.addEventListener("keydown", (evento) => {
+  if (evento.key === "Escape" && enLlamada) cerrarLlamada();
+});
+
 botonNueva.addEventListener("click", async () => {
   if (!sesionId || enviando) return;
-  window.speechSynthesis?.cancel();
+  callar();
   await api(`/sesiones/${encodeURIComponent(sesionId)}/cerrar`, {}).catch(() => undefined);
   guardar(claveSesion(), null);
   await abrirSesion();
 });
-window.addEventListener("pagehide", () => window.speechSynthesis?.cancel());
+window.addEventListener("pagehide", () => {
+  cancelarEscucha();
+  callar();
+});
 
 // --- Arranque ---
-if (cursoId && contenidoId && /^\d{1,19}$/.test(cursoId) && /^\d{1,19}$/.test(contenidoId)) {
-  volver.href = `/leccion.html?curso=${encodeURIComponent(cursoId)}&contenido=${encodeURIComponent(contenidoId)}`;
+// «Volver» lleva a la pantalla desde la que se abrió el tutor.
+try {
+  const anterior = document.referrer ? new URL(document.referrer) : null;
+  if (anterior && anterior.origin === window.location.origin && anterior.pathname !== "/tutor.html") {
+    volver.href = anterior.pathname + anterior.search;
+  } else if (cursoId && contenidoId) {
+    volver.href = `/leccion.html?curso=${encodeURIComponent(cursoId)}&contenido=${encodeURIComponent(contenidoId)}`;
+  }
+} catch {
+  /* se queda en /cursos.html */
 }
+actualizarBotones();
 token = leer(CLAVE_TOKEN);
 if (!token) {
   moduloTexto.textContent = "Sin sesión";
   mostrarError("Inicia sesión para hablar con tu tutor.", { login: true });
-} else if (!cursoId || !contenidoId || !/^\d{1,19}$/.test(cursoId) || !/^\d{1,19}$/.test(contenidoId)) {
-  moduloTexto.textContent = "Sin lección";
-  mostrarError("Abre el tutor desde una lección de tu curso.");
 } else {
   void prepararVoz();
   iniciar().catch(() => mostrarError("No se pudo conectar con el tutor. Inténtalo de nuevo."));

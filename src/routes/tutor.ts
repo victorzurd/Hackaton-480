@@ -77,38 +77,59 @@ export function createTutorRouter({ db, jwtSecret, opcionesIA = {} }: TutorDepen
     return rows[0];
   }
 
-  // Acepta el módulo o un contenido suyo (la página de la lección conoce el contenido).
+  // Todo es opcional, para poder abrir el tutor desde cualquier pantalla:
+  // - contenidoId (lección) o moduloId: ese módulo.
+  // - Solo cursoId: el módulo por el que va el alumno (el primero con contenidos pendientes,
+  //   según el orden de su itinerario).
+  // - Nada: lo mismo, en su matrícula más reciente.
   router.post("/sesiones", async (request: Request, response: Response) => {
     const { cursoId, moduloId, contenidoId } = (request.body ?? {}) as Record<string, unknown>;
-    const porContenido = moduloId === undefined;
-    if (!idValido(cursoId) || !idValido(porContenido ? contenidoId : moduloId)) {
+    const opcional = (valor: unknown) => valor === undefined || valor === null || idValido(valor);
+    if (!opcional(cursoId) || !opcional(moduloId) || !opcional(contenidoId)) {
       response.status(400).json({ error: "El curso o la lección indicados no son válidos." });
       return;
     }
 
     try {
-      const { rows } = await db.query<{ id: string; modulo: string }>(
-        `WITH modulo AS (
-           SELECT m.id, m.titulo
+      const { rows } = await db.query<{ id: string; modulo: string; curso_id: string }>(
+        `WITH curso AS (
+           SELECT ma.curso_id
+           FROM academy.matriculas ma
+           WHERE ma.alumno_id = $1 AND ma.estado <> 'cancelado'
+             AND ($2::bigint IS NULL OR ma.curso_id = $2::bigint)
+           ORDER BY ma.fecha_matricula DESC
+           LIMIT 1
+         ), modulo AS (
+           SELECT m.id, m.titulo, m.curso_id
            FROM academy.modulos m
-           JOIN academy.matriculas ma
-             ON ma.curso_id = m.curso_id AND ma.alumno_id = $1 AND ma.estado <> 'cancelado'
-           WHERE m.curso_id = $2
-             AND m.id = CASE WHEN $4 THEN (SELECT modulo_id FROM academy.contenidos WHERE id = $3) ELSE $3 END
+           JOIN curso ON curso.curso_id = m.curso_id
+           LEFT JOIN academy.itinerarios i ON i.modulo_id = m.id AND i.alumno_id = $1
+           WHERE ($3::bigint IS NULL OR m.id = $3::bigint)
+             AND ($4::bigint IS NULL OR m.id = (SELECT c.modulo_id FROM academy.contenidos c WHERE c.id = $4::bigint))
+           ORDER BY
+             EXISTS (
+               SELECT 1
+               FROM academy.contenidos c
+               LEFT JOIN academy.progreso_contenido pc ON pc.contenido_id = c.id AND pc.alumno_id = $1
+               WHERE c.modulo_id = m.id AND c.disponible
+                 AND COALESCE(pc.estado, 'pendiente') NOT IN ('completado', 'saltado')
+             ) DESC,
+             COALESCE(i.orden_personalizado, m.orden), m.orden
+           LIMIT 1
          ), nueva AS (
            INSERT INTO academy.sesiones_tutoria (alumno_id, modulo_id)
            SELECT $1, id FROM modulo
            RETURNING id, modulo_id
          )
-         SELECT nueva.id::text, modulo.titulo AS modulo
+         SELECT nueva.id::text, modulo.titulo AS modulo, modulo.curso_id::text
          FROM nueva JOIN modulo ON modulo.id = nueva.modulo_id`,
-        [response.locals.alumnoId, cursoId, porContenido ? contenidoId : moduloId, porContenido],
+        [response.locals.alumnoId, cursoId ?? null, moduloId ?? null, contenidoId ?? null],
       );
       if (!rows.length) {
-        response.status(404).json({ error: "No estás matriculado en este curso o la lección no existe." });
+        response.status(404).json({ error: "Matricúlate en un curso para hablar con el tutor." });
         return;
       }
-      response.status(201).json({ sesionId: rows[0].id, modulo: rows[0].modulo });
+      response.status(201).json({ sesionId: rows[0].id, modulo: rows[0].modulo, cursoId: rows[0].curso_id });
     } catch (error) {
       console.error("Tutor IA: no se pudo abrir la sesión.", codigoError(error));
       response.status(500).json({ error: "No se pudo abrir la sesión con el tutor." });

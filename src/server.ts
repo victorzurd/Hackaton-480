@@ -8,6 +8,7 @@ import { createAuthRouter } from "./routes/auth";
 import { createCoursesRouter } from "./routes/courses";
 import { createReelsRouter } from "./routes/reels";
 import { createTutorRouter } from "./routes/tutor";
+import { createVozRouter } from "./routes/voz";
 import { hashPassword } from "./security/password";
 
 const port = Number(process.env.PORT ?? 3000);
@@ -34,7 +35,8 @@ app.use(
     contentSecurityPolicy: {
       directives: {
         styleSrcElem: ["'self'"],
-        mediaSrc: ["'self'", "https:"],
+        // blob: para reproducir la voz del Tutor IA (audio generado en la propia página).
+        mediaSrc: ["'self'", "https:", "blob:"],
         // El prototipo se sirve por HTTP en la red local; aún no hay TLS configurado.
         upgradeInsecureRequests: null,
       },
@@ -97,6 +99,7 @@ async function start(): Promise<void> {
   );
   app.use("/api/courses", createCoursesRouter({ db: pool, jwtSecret }));
   app.use("/api/reels", createReelsRouter({ db: pool, jwtSecret }));
+  app.use("/api/tutor/voz", createVozRouter({ db: pool, jwtSecret }));
   app.use("/api/tutor", createTutorRouter({ db: pool, jwtSecret }));
 
   app.use((request: Request, response: Response) => {

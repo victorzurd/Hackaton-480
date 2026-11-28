@@ -115,17 +115,28 @@ body[data-page="tutor"] {
 
 .tutor-message__avatar {
   display: grid;
-  width: 34px;
-  height: 34px;
+  width: 40px;
+  height: 40px;
   flex: none;
   place-items: center;
-  color: var(--brand-ink);
-  font-size: 11px;
   font-weight: 800;
-  background: var(--brand-paper);
-  border: 1px solid var(--border-subtle);
+}
+
+.tutor-message__avatar .mascota {
+  width: 40px;
+  height: 40px;
+}
+
+.tutor-message--error .tutor-message__avatar {
+  width: 34px;
+  height: 34px;
+  background: #fdecef;
   border-radius: 10px;
-  transform: rotate(-8deg);
+}
+
+.tutor-top__mascota .mascota {
+  width: 40px;
+  height: 40px;
 }
 
 .tutor-message__bubble {
@@ -193,6 +204,9 @@ body[data-page="tutor"] {
 }
 
 .tutor-message__listen {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   margin-top: 8px;
   padding: 4px 10px;
   color: var(--text-secondary);
@@ -200,6 +214,12 @@ body[data-page="tutor"] {
   background: transparent;
   border: 1px solid var(--border-subtle);
   border-radius: 999px;
+}
+
+.tutor-message__listen svg {
+  width: 16px;
+  height: 16px;
+  fill: currentcolor;
 }
 
 .tutor-suggestions {
@@ -352,4 +372,124 @@ body[data-page="tutor"] {
   .tutor-form__mic--activo {
     animation: none;
   }
+}
+
+/* Botón del modo conversación (como en ChatGPT: aparece con la caja vacía). */
+.tutor-form__voz {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  place-items: center;
+  color: var(--brand-paper);
+  background: var(--brand-ink);
+  border: 0;
+  border-radius: 999px;
+}
+
+.tutor-form__voz svg {
+  width: 22px;
+  height: 22px;
+  fill: currentcolor;
+}
+
+/* Modo conversación: pantalla completa con la mascota. */
+.tutor-call {
+  position: fixed;
+  z-index: 100;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 16px;
+  padding: max(24px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom));
+  text-align: center;
+  background: var(--surface-soft);
+}
+
+body.tutor-en-llamada {
+  overflow: hidden;
+}
+
+.tutor-call__module {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 15px;
+}
+
+.tutor-call__mascota {
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 32px;
+}
+
+.tutor-call__mascota:focus-visible {
+  outline: 3px solid var(--brand-ink);
+  outline-offset: 8px;
+}
+
+.mascota--grande {
+  width: min(56vw, 240px);
+  height: min(56vw, 240px);
+  filter: drop-shadow(0 18px 30px rgb(16 39 28 / 16%));
+}
+
+.tutor-call__state {
+  margin: 8px 0 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.tutor-call__text {
+  display: -webkit-box;
+  overflow: hidden;
+  max-width: 560px;
+  min-height: 3em;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 17px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+}
+
+.tutor-call__controls {
+  display: flex;
+  gap: 24px;
+  margin-top: 16px;
+}
+
+.tutor-call__button {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  place-items: center;
+  color: var(--text-primary);
+  background: var(--brand-paper);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+}
+
+.tutor-call__button svg {
+  width: 28px;
+  height: 28px;
+  fill: currentcolor;
+}
+
+.tutor-call__button--activo {
+  color: var(--brand-paper);
+  background: var(--text-secondary);
+}
+
+.tutor-call__button--end {
+  color: var(--brand-paper);
+  background: var(--brand-coral);
+  border-color: transparent;
+}
+
+.tutor-call__hint {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
 }

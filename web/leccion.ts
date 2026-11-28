@@ -142,13 +142,6 @@ function renderLesson(lesson: LessonDetails, lessonNumber?: number): void {
   }
   back.href = courseId ? itineraryUrl(courseId) : "/cursos.html";
 
-  // Tutor IA de esta lección (no en la vista previa, que no tiene sesión).
-  const tutor = document.querySelector<HTMLAnchorElement>("#lesson-tutor");
-  if (tutor && courseId && !preview) {
-    tutor.href = `/tutor.html?curso=${encodeURIComponent(courseId)}&contenido=${encodeURIComponent(lesson.contenidoId)}`;
-    tutor.hidden = false;
-  }
-
   if (lesson.videoUrl) {
     try {
       const videoUrl = new URL(lesson.videoUrl, window.location.origin);

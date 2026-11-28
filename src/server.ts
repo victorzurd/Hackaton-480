@@ -7,6 +7,7 @@ import { pool } from "./db/pool";
 import { createAuthRouter } from "./routes/auth";
 import { createCoursesRouter } from "./routes/courses";
 import { createReelsRouter } from "./routes/reels";
+import { createTutorRouter } from "./routes/tutor";
 import { hashPassword } from "./security/password";
 
 const port = Number(process.env.PORT ?? 3000);
@@ -96,6 +97,7 @@ async function start(): Promise<void> {
   );
   app.use("/api/courses", createCoursesRouter({ db: pool, jwtSecret }));
   app.use("/api/reels", createReelsRouter({ db: pool, jwtSecret }));
+  app.use("/api/tutor", createTutorRouter({ db: pool, jwtSecret }));
 
   app.use((request: Request, response: Response) => {
     response.status(404).json({ error: "No se encontró el recurso solicitado." });

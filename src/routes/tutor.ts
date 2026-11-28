@@ -1,0 +1,259 @@
+/**
+ * API del Tutor IA.
+ *
+ * - POST /api/tutor/sesiones                 Abre una sesión en un módulo del curso.
+ * - GET  /api/tutor/sesiones/:id/mensajes    Historial de la sesión.
+ * - POST /api/tutor/sesiones/:id/mensajes    Envía una pregunta y devuelve la respuesta.
+ * - POST /api/tutor/sesiones/:id/cerrar      Cierra la sesión.
+ *
+ * El texto ya llega transcrito si el alumno habla (la voz se procesa en el navegador).
+ * Se guarda filtrado: en la BD nunca queda un email, teléfono o DNI escrito al tutor.
+ */
+import { Router, type Request, type Response } from "express";
+import type { Pool } from "pg";
+import type { MensajeGemini } from "../ia/gemini";
+import type { OpcionesCliente } from "../ia/gemini/cliente";
+import { protegerTexto, type DatosAlumno } from "../ia/proteccion";
+import { MAX_HISTORIAL, responderTutor, type ModoTutor } from "../ia/tutor";
+import { requerirAlumno } from "../security/sesion-alumno";
+
+type TutorDependencies = {
+  db: Pool;
+  jwtSecret: string;
+  opcionesIA?: OpcionesCliente; // para los tests: simular Gemini
+};
+
+export const MAX_CARACTERES_MENSAJE = 1000;
+// Límite por alumno para contener el coste de Gemini.
+export const MAX_MENSAJES_POR_MINUTO = 10;
+
+const MAX_BIGINT = 9_223_372_036_854_775_807n;
+
+function idValido(valor: unknown): valor is string {
+  return typeof valor === "string" && /^\d{1,19}$/.test(valor) && BigInt(valor) > 0n && BigInt(valor) <= MAX_BIGINT;
+}
+
+// Ventana deslizante en memoria: suficiente para un único servidor.
+function crearLimitador(maximo: number, ventanaMs = 60_000) {
+  const envios = new Map<string, number[]>();
+  return (clave: string): boolean => {
+    const ahora = Date.now();
+    const recientes = (envios.get(clave) ?? []).filter((momento) => ahora - momento < ventanaMs);
+    if (recientes.length >= maximo) {
+      envios.set(clave, recientes);
+      return false;
+    }
+    recientes.push(ahora);
+    envios.set(clave, recientes);
+    return true;
+  };
+}
+
+// Solo el código del error de PostgreSQL: el mensaje puede incluir valores de la consulta.
+function codigoError(error: unknown): string {
+  const codigo = (error as { code?: unknown } | null)?.code;
+  return typeof codigo === "string" ? `(código ${codigo})` : "";
+}
+
+type SesionActiva = { modulo_id: string; curso_id: string; estado: string };
+
+export function createTutorRouter({ db, jwtSecret, opcionesIA = {} }: TutorDependencies) {
+  const router = Router();
+  const puedeEnviar = crearLimitador(MAX_MENSAJES_POR_MINUTO);
+
+  router.use(requerirAlumno(db, jwtSecret));
+
+  // Sesión del alumno, con su módulo y curso. Solo si sigue matriculado.
+  async function buscarSesion(sesionId: string, alumnoId: string): Promise<SesionActiva | undefined> {
+    const { rows } = await db.query<SesionActiva>(
+      `SELECT s.modulo_id::text, m.curso_id::text, s.estado
+       FROM academy.sesiones_tutoria s
+       JOIN academy.modulos m ON m.id = s.modulo_id
+       JOIN academy.matriculas ma
+         ON ma.curso_id = m.curso_id AND ma.alumno_id = s.alumno_id AND ma.estado <> 'cancelado'
+       WHERE s.id = $1 AND s.alumno_id = $2`,
+      [sesionId, alumnoId],
+    );
+    return rows[0];
+  }
+
+  router.post("/sesiones", async (request: Request, response: Response) => {
+    const { cursoId, moduloId } = (request.body ?? {}) as { cursoId?: unknown; moduloId?: unknown };
+    if (!idValido(cursoId) || !idValido(moduloId)) {
+      response.status(400).json({ error: "El curso o el módulo indicados no son válidos." });
+      return;
+    }
+
+    try {
+      const { rows } = await db.query<{ id: string }>(
+        `INSERT INTO academy.sesiones_tutoria (alumno_id, modulo_id)
+         SELECT $1, m.id
+         FROM academy.modulos m
+         JOIN academy.matriculas ma
+           ON ma.curso_id = m.curso_id AND ma.alumno_id = $1 AND ma.estado <> 'cancelado'
+         WHERE m.id = $2 AND m.curso_id = $3
+         RETURNING id::text`,
+        [response.locals.alumnoId, moduloId, cursoId],
+      );
+      if (!rows.length) {
+        response.status(404).json({ error: "No estás matriculado en este curso o el módulo no existe." });
+        return;
+      }
+      response.status(201).json({ sesionId: rows[0].id });
+    } catch (error) {
+      console.error("Tutor IA: no se pudo abrir la sesión.", codigoError(error));
+      response.status(500).json({ error: "No se pudo abrir la sesión con el tutor." });
+    }
+  });
+
+  router.get("/sesiones/:id/mensajes", async (request: Request, response: Response) => {
+    const sesionId = request.params.id;
+    if (!idValido(sesionId)) {
+      response.status(400).json({ error: "La sesión indicada no es válida." });
+      return;
+    }
+
+    try {
+      const sesion = await buscarSesion(sesionId, response.locals.alumnoId);
+      if (!sesion) {
+        response.status(404).json({ error: "No se encontró la sesión." });
+        return;
+      }
+      const { rows } = await db.query<{ emisor: string; mensaje: string; fecha: Date }>(
+        `SELECT emisor, mensaje, fecha
+         FROM academy.mensajes_tutoria
+         WHERE sesion_id = $1
+         ORDER BY fecha, id`,
+        [sesionId],
+      );
+      response.json({ estado: sesion.estado, mensajes: rows });
+    } catch (error) {
+      console.error("Tutor IA: no se pudo leer el historial.", codigoError(error));
+      response.status(500).json({ error: "No se pudo cargar la conversación." });
+    }
+  });
+
+  router.post("/sesiones/:id/mensajes", async (request: Request, response: Response) => {
+    const sesionId = request.params.id;
+    const { texto, modo } = (request.body ?? {}) as { texto?: unknown; modo?: unknown };
+    if (!idValido(sesionId)) {
+      response.status(400).json({ error: "La sesión indicada no es válida." });
+      return;
+    }
+    if (typeof texto !== "string" || !texto.trim()) {
+      response.status(400).json({ error: "Escribe o di tu pregunta." });
+      return;
+    }
+    if (texto.length > MAX_CARACTERES_MENSAJE) {
+      response.status(400).json({ error: `La pregunta no puede superar los ${MAX_CARACTERES_MENSAJE} caracteres.` });
+      return;
+    }
+    if (modo !== undefined && modo !== "texto" && modo !== "voz") {
+      response.status(400).json({ error: "El modo debe ser texto o voz." });
+      return;
+    }
+
+    const alumnoId: string = response.locals.alumnoId;
+    if (!puedeEnviar(alumnoId)) {
+      response.status(429).json({ error: "Vas muy rápido. Espera un momento antes de seguir preguntando." });
+      return;
+    }
+
+    try {
+      const sesion = await buscarSesion(sesionId, alumnoId);
+      if (!sesion) {
+        response.status(404).json({ error: "No se encontró la sesión." });
+        return;
+      }
+      if (sesion.estado !== "activa") {
+        response.status(409).json({ error: "Esta sesión ya está cerrada. Abre una nueva para seguir." });
+        return;
+      }
+
+      // Su nombre solo se usa aquí, para filtrarlo: nunca se envía a la IA.
+      const usuario = await db.query<DatosAlumno>(
+        "SELECT nombre, apellidos FROM academy.usuarios WHERE id = $1",
+        [alumnoId],
+      );
+      const alumno: DatosAlumno = usuario.rows[0] ?? {};
+
+      const pregunta = protegerTexto(texto.trim(), alumno);
+      if (!pregunta.ok) {
+        response.status(400).json({ error: "No se pudo procesar tu pregunta. Prueba a escribirla de otra forma." });
+        return;
+      }
+
+      const anteriores = await db.query<{ emisor: string; mensaje: string }>(
+        `SELECT emisor, mensaje FROM (
+           SELECT emisor, mensaje, fecha, id
+           FROM academy.mensajes_tutoria
+           WHERE sesion_id = $1
+           ORDER BY fecha DESC, id DESC
+           LIMIT $2
+         ) ultimos
+         ORDER BY fecha, id`,
+        [sesionId, MAX_HISTORIAL],
+      );
+      const historial: MensajeGemini[] = anteriores.rows.map((fila) => ({
+        rol: fila.emisor === "alumno" ? "usuario" : "modelo",
+        texto: fila.mensaje,
+      }));
+
+      const resultado = await responderTutor(
+        db,
+        {
+          alumnoId,
+          cursoId: sesion.curso_id,
+          moduloId: sesion.modulo_id,
+          pregunta: pregunta.texto,
+          historial,
+          alumno,
+          modo: (modo as ModoTutor | undefined) ?? "texto",
+        },
+        opcionesIA,
+      );
+      if (!resultado.ok) {
+        response.status(503).json({ error: "El tutor no está disponible ahora mismo. Inténtalo de nuevo en unos segundos." });
+        return;
+      }
+
+      // Se guardan juntas la pregunta (filtrada) y la respuesta.
+      await db.query(
+        `INSERT INTO academy.mensajes_tutoria (sesion_id, emisor, mensaje, fecha)
+         VALUES ($1, 'alumno', $2, clock_timestamp()), ($1, 'asistente', $3, clock_timestamp())`,
+        [sesionId, pregunta.texto, resultado.respuesta],
+      );
+      response.json({ pregunta: pregunta.texto, respuesta: resultado.respuesta });
+    } catch (error) {
+      console.error("Tutor IA: no se pudo responder.", codigoError(error));
+      response.status(500).json({ error: "No se pudo enviar tu pregunta." });
+    }
+  });
+
+  router.post("/sesiones/:id/cerrar", async (request: Request, response: Response) => {
+    const sesionId = request.params.id;
+    if (!idValido(sesionId)) {
+      response.status(400).json({ error: "La sesión indicada no es válida." });
+      return;
+    }
+
+    try {
+      const { rowCount } = await db.query(
+        `UPDATE academy.sesiones_tutoria
+         SET estado = 'finalizada',
+             fecha_fin = CURRENT_TIMESTAMP,
+             duracion_segundos = GREATEST(0, EXTRACT(EPOCH FROM CURRENT_TIMESTAMP - fecha_inicio))::int
+         WHERE id = $1 AND alumno_id = $2 AND estado = 'activa'`,
+        [sesionId, response.locals.alumnoId],
+      );
+      response.status(rowCount ? 200 : 404).json(
+        rowCount ? { estado: "finalizada" } : { error: "No se encontró una sesión activa." },
+      );
+    } catch (error) {
+      console.error("Tutor IA: no se pudo cerrar la sesión.", codigoError(error));
+      response.status(500).json({ error: "No se pudo cerrar la sesión." });
+    }
+  });
+
+  return router;
+}

@@ -4,6 +4,66 @@ Registro cronológico de la evolución del proyecto.
 
 ---
 
+## 28/11/2026 — Ajuste de test y CTA de escritorio
+
+**Responsable:** Codex (asistencia de desarrollo)
+
+### Trabajo realizado
+- Corregido el repintado de las filas de ordenar y relacionar: al cambiar una posición se reemplaza la lista anterior y no se acumulan copias.
+- Mejorado el tamaño y la presentación del botón para abrir el test en escritorio y en ventanas medianas.
+- `npm run build` y `npm run levantar` finalizaron correctamente.
+
+---
+
+## 28/11/2026 — Test en pantalla independiente y actividades prácticas
+
+**Responsable:** Codex (asistencia de desarrollo)
+
+### Trabajo realizado
+- El vídeo ahora ofrece un botón para abrir el test en una pestaña independiente; el reproductor permanece abierto.
+- Reemplacé las opciones disfrazadas de tarjetas por ejercicios de ordenar pasos y relacionar varios conceptos con sus funciones.
+- Añadí una migración que prepara actividades específicas de Python y elimina las opciones del test intermedio.
+- La interfaz admite arrastre, toques y controles de teclado; se conservan el guardado y el reintento.
+- La pestaña del test recupera la sesión del reproductor del mismo origen para mantener la autenticación.
+
+### Validación
+- `npm run build` compiló correctamente.
+- `npm run levantar` arrancó los contenedores y la API informó que las transcripciones estaban cargadas.
+- Tras corregir la forma de guardar los elementos ordenables, `npm run levantar` arrancó correctamente y ejecutó las migraciones.
+
+---
+
+## 28/11/2026 — Primera versión de la interfaz de tests interactivos
+
+**Responsable:** Codex (asistencia de desarrollo)
+
+### Trabajo realizado
+- Integrada en la pantalla de lección una experiencia de evaluación visual con actividades de arrastrar y unir conceptos.
+- Añadidos estados de carga, progreso, guardado, actividades pendientes, errores y resultado con explicaciones.
+- Los elementos se pueden arrastrar o seleccionar por toque/teclado; el diseño se adapta a móvil y respeta movimiento reducido.
+- Conectada la pantalla con las rutas autenticadas del test y la biblioteca de reels; actualizado el documento del reproductor.
+
+### Incidencias
+- La compilación `npm run build` terminó correctamente. No se ejecutaron pruebas.
+- Después se ejecutó `npm run levantar`: Docker compiló y arrancó los servicios; el script informó que las transcripciones se importaron. El arranque de la API aplica las migraciones pendientes.
+
+---
+
+## 28/11/2026 — Primera versión del backend de tests interactivos por vídeo
+
+**Responsable:** Codex (asistencia de desarrollo)
+
+### Trabajo realizado
+- Añadidos endpoints autenticados para consultar el test de un vídeo, iniciar o retomar un intento, guardar respuestas interactivas y finalizarlo.
+- El servidor valida las respuestas, calcula el resultado, explica los errores, guarda recomendaciones/reels persistentes y marca el vídeo como completado.
+- Añadida la migración idempotente `004_tests_interactivos_video.sql`, que convierte los tests de la demo a actividades de arrastrar sin exponer la solución.
+- Documentados los endpoints y la aplicación de las migraciones al arranque.
+
+### Incidencias
+- En el primer intento Docker no estaba disponible. Se volvió a ejecutar `npm run levantar` al resolver el error de compilación y la API arrancó con el proceso de migraciones.
+
+---
+
 ## 25-11-2026 – Avances de desarrollo e integración del equipo
 
 **Responsables:** Víctor, Alex, Iker y Jordi  
@@ -179,3 +239,8 @@ No se registran incidencias durante esta fase.
 - Comenzar el desarrollo del prototipo.
 
 ---
+
+### Corrección del guardado de tests interactivos
+- Corregida la consulta SQL de guardado para asociar cada respuesta con `ep.pregunta_id`, alias realmente unido en la consulta. Esto elimina el error PostgreSQL `missing FROM-clause entry for table pregunta`.
+- Se reconstruyó y levantó la aplicación para aplicar la corrección. Tras recargar, la página ya no conserva el mensaje rojo del fallo anterior.
+- `npm run build` y `git diff --check` completados correctamente. La pulsación manual de guardar no pudo confirmarse desde la automatización de Chrome; queda pendiente validación final del clic/guardado desde la interfaz.

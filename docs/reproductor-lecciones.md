@@ -6,8 +6,10 @@ La pantalla permite abrir desde el itinerario un vídeo de lección, consultar s
 transcripción y avanzar a los vídeos vecinos del mismo itinerario. Se integra
 con la API autenticada y reutiliza la identidad visual de `web/styles.css`.
 
-El alcance no incluye biblioteca de reels, persistencia del progreso,
-sincronización temporal de la transcripción ni cambios al examen inicial.
+La pantalla ahora incluye el test interactivo de cada vídeo, persistencia del
+intento y del progreso, además de acceso a los reels creados por los errores.
+La sincronización temporal de la transcripción y el examen inicial conservan sus
+flujos existentes.
 
 ## Flujo de navegación
 
@@ -24,6 +26,23 @@ sincronización temporal de la transcripción ni cambios al examen inicial.
    módulos y contenidos y ofrece navegación entre los elementos de tipo vídeo
    anterior y siguiente. Si no puede cargar esa navegación, conserva la
    lección y muestra el estado correspondiente.
+
+6. Al terminar el vídeo, el alumno abre el test no oral en una pantalla aparte,
+   en otra pestaña del navegador, manteniendo el reproductor disponible.
+
+## Test interactivo del vídeo
+
+El reproductor ofrece un botón destacado para abrir `test.html` en otra pestaña,
+conservando la sesión del alumno entre ambas.
+Cada actividad es de ordenar pasos o relacionar varios conceptos con sus
+funciones. El alumno puede reorganizar tarjetas con arrastre, flechas o teclado,
+y conectar parejas con arrastre o toques. No hay preguntas de elegir una opción.
+Las respuestas se guardan antes de avanzar y los intentos se pueden reanudar.
+
+Al finalizar se muestra el resultado, la explicación de cada error y el acceso
+al fragmento de repaso si el servicio de reels puede seleccionar un clip. Los
+errores quedan en la biblioteca de repaso y el vídeo se marca como completado.
+El test no utiliza voz.
 
 ## API y datos
 
@@ -91,7 +110,9 @@ API, el proceso de desarrollo sigue el arranque normal del proyecto.
 | --- | --- |
 | [`../web/leccion.html`](../web/leccion.html) | Estructura de la pantalla y estados accesibles. |
 | [`../web/leccion.ts`](../web/leccion.ts) | Preview, petición autenticada, errores, transcripción y navegación vecina. |
-| [`../web/styles.css`](../web/styles.css) | Estilos específicos `lesson-*` y diseño responsive, además de la identidad existente. |
+| [`../web/test.html`](../web/test.html) | Pantalla independiente del test y sus estados. |
+| [`../web/assessment-video.ts`](../web/assessment-video.ts) | Ordenar pasos, relacionar conceptos, guardado y resultado. |
+| [`../web/styles.css`](../web/styles.css) | Estilos `lesson-*` y `assessment-*`, diseño responsive e identidad existente. |
 | [`../web/auth.ts`](../web/auth.ts) | Enlace interno únicamente para contenidos de tipo vídeo del itinerario. |
 | [`../src/routes/courses.ts`](../src/routes/courses.ts) | Endpoint protegido de detalle de lección. |
 | [`../src/server.ts`](../src/server.ts) | CSP de medios y restricción de acceso al preview fuera de desarrollo. |

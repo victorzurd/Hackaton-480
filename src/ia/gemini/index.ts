@@ -36,7 +36,6 @@ export type ConsultaIA = {
 };
 
 export type ConsultaIAJson = ConsultaIA & {
-  // Esquema JSON que debe seguir la respuesta (formato de Gemini).
   esquema: object;
 };
 

@@ -216,6 +216,11 @@ export function createTutorRouter({ db, jwtSecret, opcionesIA = {} }: TutorDepen
         response.status(503).json({ error: "El tutor no está disponible ahora mismo. Inténtalo de nuevo en unos segundos." });
         return;
       }
+      // Una pregunta rechazada no se guarda: así no vuelve a Gemini con el historial.
+      if (resultado.rechazo) {
+        response.json({ pregunta: pregunta.texto, respuesta: resultado.respuesta, rechazada: true });
+        return;
+      }
 
       // Se guardan juntas la pregunta (filtrada) y la respuesta.
       await db.query(

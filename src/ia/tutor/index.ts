@@ -11,6 +11,7 @@ import { consultarIA, type MensajeGemini, type MotivoErrorIA } from "../gemini";
 import type { OpcionesCliente } from "../gemini/cliente";
 import type { DatosAlumno } from "../proteccion";
 import { obtenerContexto, type BaseDatos } from "../rag";
+import { comprobarPermitido, type MotivoNoPermitido } from "./permitido";
 
 export type ModoTutor = "texto" | "voz";
 
@@ -25,7 +26,8 @@ export type ConsultaTutor = {
 };
 
 export type ResultadoTutor =
-  | { ok: true; respuesta: string }
+  // rechazo: la pregunta no estaba permitida y la respuesta es fija (sin llamar a Gemini).
+  | { ok: true; respuesta: string; rechazo?: MotivoNoPermitido }
   | { ok: false; motivo: "contexto_no_disponible" | MotivoErrorIA };
 
 // Mensajes anteriores que se reenvían a Gemini: suficiente para seguir la conversación.
@@ -63,6 +65,12 @@ export async function responderTutor(
   opciones: OpcionesCliente = {},
 ): Promise<ResultadoTutor> {
   const modo: ModoTutor = consulta.modo === "voz" ? "voz" : "texto";
+
+  // 0. ¿Permitido? Si no, respuesta fija: ni RAG ni Gemini.
+  const permitido = comprobarPermitido(consulta.pregunta);
+  if (!permitido.permitido) {
+    return { ok: true, respuesta: permitido.respuesta, rechazo: permitido.motivo };
+  }
 
   // 1. Contexto del RAG: módulo, minutos del vídeo, errores, examen inicial y progreso.
   const contexto = await obtenerContexto(

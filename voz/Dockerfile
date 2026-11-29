@@ -1,6 +1,7 @@
 # Servicio de voz del Tutor IA, 100 % local y ligero (~300 MB):
 # - Piper (C++): lee las respuestas con una voz en castellano (es-ES).
-# - whisper.cpp (C++): transcribe lo que dice el alumno.
+# - whisper.cpp (C++, whisper-server): transcribe lo que dice el alumno.
+# Los dos modelos se cargan al arrancar y se quedan en memoria (ver servidor.py).
 # - servidor.py: puente HTTP mínimo, solo con la librería estándar de Python.
 # Los modelos se descargan al construir la imagen (una sola vez).
 
@@ -16,8 +17,8 @@ WORKDIR /src
 RUN cmake -B build -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF \
       -DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON \
       -DGGML_OPENMP=OFF -DWHISPER_BUILD_TESTS=OFF \
- && cmake --build build -j --config Release --target whisper-cli \
- && strip build/bin/whisper-cli
+ && cmake --build build -j --config Release --target whisper-server \
+ && strip build/bin/whisper-server
 
 # --- 2. Descargar Piper y los modelos ---
 FROM debian:bookworm-slim AS modelos
@@ -40,7 +41,7 @@ RUN mkdir /modelos \
 # --- 3. Imagen final ---
 FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
-COPY --from=whisper /src/build/bin/whisper-cli /usr/local/bin/whisper-cli
+COPY --from=whisper /src/build/bin/whisper-server /usr/local/bin/whisper-server
 COPY --from=modelos /opt/piper /opt/piper
 COPY --from=modelos /modelos /modelos
 WORKDIR /app

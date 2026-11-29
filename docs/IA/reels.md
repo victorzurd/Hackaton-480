@@ -20,9 +20,10 @@ flowchart LR
 | Selector sin IA (búsqueda en subtítulos) | Hecho |
 | Servicio que guarda el reel | Hecho |
 | API de la biblioteca | Hecho, ver [auth-api.md](../auth-api.md#reels-de-repaso) |
-| Llamada desde los tests de lección | Pendiente: aún no existe el endpoint de esos tests |
+| Llamada desde los tests de lección | En la rama de los tests entre vídeos (`feat-test-intermedios`), al enviar el test |
 | Selector con Gemini | Pendiente de la integración de IA |
-| Pantalla de reels | Pendiente (frontend) |
+| Pantalla de la biblioteca de repaso | Hecha, ver [Pantalla de repaso](#pantalla-de-repaso) |
+| Clip dentro del resultado del test | Pendiente: usar `abrirClip` cuando los tests estén en `main` |
 
 ## Cómo llamarlo
 
@@ -44,6 +45,37 @@ const resultado = await crearReelDesdeRespuesta(db, alumnoId, respuestaId);
 | `sin_video` | La pregunta no tiene un vídeo asociado |
 
 Si el alumno vuelve a fallar la misma pregunta, no se crea otro reel: suma `veces_detectado` y vuelve a quedar pendiente.
+
+## Pantalla de repaso
+
+`/repaso.html?curso=<id>` es la biblioteca de un curso. Se entra desde el botón «Repasar mis errores» de la cabecera del itinerario.
+
+- Filtros **Pendientes**, **Repasados** y **Todos**, con su número. El filtro se guarda en la URL (`&estado=revisado|todos`).
+- Cada reel muestra el concepto, la pregunta que lo originó, qué repasar, de qué lección sale y en qué minuto.
+- **Ver el clip** abre una ventana que reproduce solo el tramo y se para al final. Si el alumno mueve la barra fuera del tramo, vuelve dentro. En el móvil ocupa toda la pantalla.
+- **Abrir en la lección** lleva al reproductor completo en ese minuto (`leccion.html?...&t=<segundo>`).
+- **Marcar como repasado** llama a `POST /api/reels/:id/revisado`. Se puede deshacer con «Volver a pendientes».
+- Estados de carga, error con reintento, sesión caducada, curso sin matrícula y biblioteca vacía.
+- En desarrollo (`npm run dev`), `/repaso.html?preview=1` muestra datos de demostración sin sesión.
+
+| Archivo | Qué hace |
+| --- | --- |
+| `web/repaso.html`, `web/repaso.ts`, `web/repaso.css` | La página |
+| `web/reel-player.ts`, `web/reel-player.css` | Ventana del clip, reutilizable desde otras pantallas |
+| `web/repaso-datos.ts` | Cálculos sin DOM (filtros, tiempos, enlaces). Tests en `tests/web/repaso-datos.test.ts` |
+
+Para enseñar un clip desde otra pantalla, por ejemplo el resultado de un test:
+
+```ts
+import { abrirClip } from "./reel-player.js"; // y enlazar /reel-player.css en el HTML
+
+abrirClip({
+  clip: reel.clip, // { url, inicio, fin } de GET /api/reels
+  titulo: reel.concepto,
+  detalle: "Bucles · desde 41:26 · 58 s",
+  accion: { texto: "✓ Marcar como repasado", alPulsar: async () => true }, // opcional
+});
+```
 
 ## Cómo elige el tramo
 

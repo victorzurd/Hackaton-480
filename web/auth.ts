@@ -1041,6 +1041,8 @@ async function openItinerary(course: Course): Promise<void> {
   itineraryView.hidden = false;
   itineraryTitle.textContent = course.titulo;
   itineraryDescription.textContent = course.descripcion ?? "Sigue el recorrido de contenidos preparado para ti.";
+  const reviewLink = document.getElementById("itinerary-review-link") as HTMLAnchorElement | null;
+  if (reviewLink) reviewLink.href = `/repaso.html?curso=${encodeURIComponent(course.id)}`;
   itineraryStatus.textContent = "Cargando tu itinerario…";
   itineraryStatus.setAttribute("role", "status");
   itineraryTree.replaceChildren();

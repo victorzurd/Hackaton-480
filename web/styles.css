@@ -1772,6 +1772,25 @@ body[data-page="curso"] .itinerary-heading h3 {
   line-height: 1.08;
 }
 body[data-page="curso"] .itinerary-description { max-width: 620px; margin-top: 14px; color: #d0ddd5; font-size: 15px; line-height: 1.6; }
+/* Acceso a la biblioteca de repaso (repaso.html). */
+.itinerary-review-link {
+  display: inline-flex;
+  min-height: 48px;
+  align-items: center;
+  gap: 10px;
+  margin-top: 20px;
+  padding: 0 16px;
+  border: 1px solid rgb(255 255 255 / 22%);
+  border-radius: 10px;
+  color: white;
+  background: rgb(255 255 255 / 8%);
+  font-size: 15px;
+  font-weight: 700;
+  text-decoration: none;
+}
+.itinerary-review-link:hover { border-color: rgb(255 255 255 / 40%); background: rgb(255 255 255 / 14%); }
+.itinerary-review-link:focus-visible { outline: 3px solid var(--brand-cyan); outline-offset: 2px; }
+.itinerary-review-link__icon { color: #75f0ae; font-size: 18px; line-height: 1; }
 body[data-page="curso"] .itinerary-summary {
   position: relative;
   z-index: 1;

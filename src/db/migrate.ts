@@ -24,6 +24,24 @@ async function migrate(): Promise<void> {
     resolve(process.cwd(), "DataBase/seeds/cs50p_demo.sql"),
     "utf8",
   );
+  // Estas cuatro modifican datos del seed: se ejecutan después de él.
+  const interactiveVideoAssessmentMigrationSql = await readFile(
+    resolve(process.cwd(), "DataBase/migrations/004_tests_interactivos_video.sql"),
+    "utf8",
+  );
+  const interactiveActivitiesMigrationSql = await readFile(
+    resolve(process.cwd(), "DataBase/migrations/005_actividades_sin_opcion_multiple.sql"),
+    "utf8",
+  );
+  const finalExamMigrationSql = await readFile(
+    resolve(process.cwd(), "DataBase/migrations/006_examen_final_curso.sql"),
+    "utf8",
+  );
+  // Después de la 005, que reescribe la configuración de las actividades.
+  const activityKeywordsMigrationSql = await readFile(
+    resolve(process.cwd(), "DataBase/migrations/007_palabras_clave_actividades.sql"),
+    "utf8",
+  );
   const client = await pool.connect();
 
   try {

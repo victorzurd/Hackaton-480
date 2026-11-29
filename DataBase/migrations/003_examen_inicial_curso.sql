@@ -19,6 +19,10 @@ ALTER TABLE academy.evaluaciones
         (tipo = 'final' AND ((contenido_id IS NULL AND
             ((curso_id IS NOT NULL AND modulo_id IS NULL) OR (curso_id IS NULL AND modulo_id IS NOT NULL)))
             OR (curso_id IS NULL AND modulo_id IS NOT NULL AND contenido_id IS NOT NULL)))
+        OR
+        -- Cuestionarios sincronizados con el vídeo (008). Las migraciones se ejecutan en cada
+        -- arranque: si esta restricción no los admitiera, fallaría al haber alguno guardado.
+        (tipo = 'cuestionario_video' AND curso_id IS NULL AND modulo_id IS NOT NULL AND contenido_id IS NOT NULL)
     );
 
 CREATE UNIQUE INDEX IF NOT EXISTS uq_evaluacion_inicial_curso

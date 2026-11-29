@@ -1023,7 +1023,8 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
            ORDER BY intento.numero_intento DESC
            LIMIT 1
          ) ultimo_intento ON TRUE
-         WHERE matricula.alumno_id = $1 AND matricula.curso_id = $2 AND e.tipo <> 'inicial'
+         WHERE matricula.alumno_id = $1 AND matricula.curso_id = $2
+           AND e.tipo IN ('intermedia', 'final')
            AND matricula.estado IN ('activo', 'finalizado')
          ORDER BY m.orden, CASE e.tipo WHEN 'intermedia' THEN 1 ELSE 2 END,
                   e.contenido_id NULLS FIRST, e.id`,

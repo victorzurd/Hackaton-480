@@ -24,7 +24,6 @@ async function migrate(): Promise<void> {
     resolve(process.cwd(), "DataBase/seeds/cs50p_demo.sql"),
     "utf8",
   );
-  // Estas cuatro modifican datos del seed: se ejecutan después de él.
   const interactiveVideoAssessmentMigrationSql = await readFile(
     resolve(process.cwd(), "DataBase/migrations/004_tests_interactivos_video.sql"),
     "utf8",
@@ -42,6 +41,12 @@ async function migrate(): Promise<void> {
     resolve(process.cwd(), "DataBase/migrations/007_palabras_clave_actividades.sql"),
     "utf8",
   );
+  // Cuestionarios sincronizados con el vídeo: al final, porque redefine restricciones que
+  // también tocan 003 y 006. Todas admiten el tipo `cuestionario_video`.
+  const videoQuizzesMigrationSql = await readFile(
+    resolve(process.cwd(), "DataBase/migrations/008_cuestionarios_video.sql"),
+    "utf8",
+  );
   const client = await pool.connect();
 
   try {
@@ -55,6 +60,7 @@ async function migrate(): Promise<void> {
     await client.query(interactiveActivitiesMigrationSql);
     await client.query(finalExamMigrationSql);
     await client.query(activityKeywordsMigrationSql);
+    await client.query(videoQuizzesMigrationSql);
     // El seed establece search_path para sus consultas; no lo dejamos
     // modificado en la conexión que vuelve al pool.
     await client.query("RESET search_path");

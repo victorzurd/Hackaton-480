@@ -9,6 +9,8 @@ COPY tsconfig.json ./
 COPY tsconfig.web.json ./
 COPY src ./src
 COPY web ./web
+COPY scripts ./scripts
+COPY docs ./docs
 COPY DataBase/migrations ./DataBase/migrations
 COPY DataBase/seeds ./DataBase/seeds
 

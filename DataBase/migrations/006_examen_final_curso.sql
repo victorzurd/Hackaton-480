@@ -5,6 +5,8 @@ ALTER TABLE academy.evaluaciones ADD CONSTRAINT ck_evaluaciones_ubicacion CHECK 
   OR (tipo = 'intermedia' AND curso_id IS NULL AND modulo_id IS NOT NULL AND contenido_id IS NOT NULL)
   OR (tipo = 'final' AND ((contenido_id IS NULL AND ((curso_id IS NOT NULL AND modulo_id IS NULL) OR (curso_id IS NULL AND modulo_id IS NOT NULL)))
        OR (curso_id IS NULL AND modulo_id IS NOT NULL AND contenido_id IS NOT NULL)))
+  -- Cuestionarios sincronizados con el vídeo (008): se ejecuta en cada arranque, con o sin ellos guardados.
+  OR (tipo = 'cuestionario_video' AND curso_id IS NULL AND modulo_id IS NOT NULL AND contenido_id IS NOT NULL)
 );
 DROP INDEX IF EXISTS academy.uq_evaluacion_final;
 CREATE UNIQUE INDEX IF NOT EXISTS uq_evaluacion_final_curso ON academy.evaluaciones(curso_id) WHERE tipo = 'final' AND curso_id IS NOT NULL;

@@ -1,0 +1,2194 @@
+{
+  "schemaVersion": 1,
+  "kind": "video-quiz-generation-fixture",
+  "description": "Preguntas nuevas de práctica para los diez vídeos CS50P. Fixture de revisión; no es un importador ni una respuesta de la API.",
+  "identifierNotes": {
+    "databaseIdsResolved": false,
+    "courseDatabaseId": null,
+    "contentDatabaseIds": null,
+    "evaluationDatabaseIds": null,
+    "fixtureIdMeaning": "Identificador local de esta propuesta, no es un ID de preguntas de PostgreSQL.",
+    "lessonReferenceMeaning": "seedLessonIndex es la posición 0-based del vídeo en DataBase/seeds/cs50p_demo.sql; no es un ID de contenido.",
+    "resolution": "Resolver los IDs del curso, contenido y evaluación al cargar el seed en la base local. Cada evaluación cuestionario_video debe vincularse solo al contenido indicado."
+  },
+  "source": {
+    "courseTitle": "Introducción a Python — CS50P (demo)",
+    "transcriptLanguage": "es",
+    "transcriptFormat": "WebVTT",
+    "transcriptFilePattern": "media/cs50p/lecture-{seedLessonIndex}.es.vtt",
+    "videoUrlPattern": "https://cdn.cs50.net/python/2022/x/lectures/{seedLessonIndex}/lecture{seedLessonIndex}-360p.mp4",
+    "attribution": "CS50's Introduction to Programming with Python (CS50P), Harvard CS50; adaptación educativa en español.",
+    "license": "CC BY-NC-SA 4.0",
+    "durationNote": "No hay vídeos MP4 locales ni duraciones exactas en el seed. durationSeconds queda null. Todos los tiempos de aparición elegidos son anteriores al final del último cue del WebVTT correspondiente; la duración exacta del MP4 requiere confirmación manual."
+  },
+  "lessonCount": 10,
+  "questionCount": 50,
+  "interactionTypeCounts": {
+    "opcion_multiple": 10,
+    "verdadero_falso": 10,
+    "asociacion": 10,
+    "ordenar": 10,
+    "completar_espacios": 10
+  },
+  "lessons": [
+    {
+      "seedLessonIndex": 0,
+      "title": "Funciones y variables",
+      "seedSourceTitle": "Functions, Variables",
+      "databaseContentId": null,
+      "videoUrl": "https://cdn.cs50.net/python/2022/x/lectures/0/lecture0-360p.mp4",
+      "transcriptFile": "media/cs50p/lecture-0.es.vtt",
+      "durationSeconds": null,
+      "transcriptCoverageEndSeconds": 6336,
+      "evaluation": {
+        "tipo": "cuestionario_video",
+        "databaseEvaluationId": null
+      },
+      "questionCount": 5,
+      "questions": [
+        {
+          "fixtureId": "cs50p-l00-q01",
+          "orden": 1,
+          "origen": "original",
+          "enunciado": "¿Qué hace input() cuando el programa pide el nombre del usuario?",
+          "tipo": "escrita",
+          "tipo_interaccion": "opcion_multiple",
+          "configuracion": {
+            "seleccion": "unica"
+          },
+          "opciones_pregunta": [
+            {
+              "valor": "a",
+              "texto": "Lee el texto escrito y lo devuelve al programa.",
+              "orden": 1,
+              "es_correcta": true
+            },
+            {
+              "valor": "b",
+              "texto": "Convierte siempre la entrada en un entero.",
+              "orden": 2,
+              "es_correcta": false
+            },
+            {
+              "valor": "c",
+              "texto": "Imprime el nombre y termina el programa.",
+              "orden": 3,
+              "es_correcta": false
+            },
+            {
+              "valor": "d",
+              "texto": "Importa un nombre desde otro módulo.",
+              "orden": 4,
+              "es_correcta": false
+            }
+          ],
+          "respuesta_correcta": {
+            "valor": "a"
+          },
+          "explicacion": "input() permite recibir lo que escribe el usuario y devuelve ese dato para que el programa pueda guardarlo o utilizarlo. No lo convierte automáticamente en un número.",
+          "concepto": "Entrada de usuario con input",
+          "tiempo_video": 976,
+          "tiempo_aparicion": 1080,
+          "dificultad": 1
+        },
+        {
+          "fixtureId": "cs50p-l00-q02",
+          "orden": 2,
+          "origen": "original",
+          "enunciado": "En Python, una cadena puede delimitarse con comillas simples o con comillas dobles.",
+          "tipo": "escrita",
+          "tipo_interaccion": "verdadero_falso",
+          "configuracion": {
+            "seleccion": "unica"
+          },
+          "opciones_pregunta": [
+            {
+              "valor": "verdadero",
+              "texto": "Verdadero",
+              "orden": 1,
+              "es_correcta": true
+            },
+            {
+              "valor": "falso",
+              "texto": "Falso",
+              "orden": 2,
+              "es_correcta": false
+            }
+          ],
+          "respuesta_correcta": {
+            "valor": "verdadero"
+          },
+          "explicacion": "Python acepta ambas formas para delimitar cadenas. Conviene mantener un estilo coherente y elegir la forma que evite escapes innecesarios en el texto.",
+          "concepto": "Literales de cadena",
+          "tiempo_video": 1495,
+          "tiempo_aparicion": 1620,
+          "dificultad": 1
+        },
+        {
+          "fixtureId": "cs50p-l00-q03",
+          "orden": 3,
+          "origen": "original",
+          "enunciado": "Relaciona cada literal de Python con su tipo de dato.",
+          "tipo": "visual",
+          "tipo_interaccion": "asociacion",
+          "configuracion": {
+            "elementosIzquierda": [
+              {
+                "id": "literal_entero",
+                "texto": "42"
+              },
+              {
+                "id": "literal_decimal",
+                "texto": "3.14"
+              },
+              {
+                "id": "literal_texto",
+                "texto": "\"42\""
+              }
+            ],
+            "elementosDerecha": [
+              {
+                "id": "tipo_int",
+                "texto": "int"
+              },
+              {
+                "id": "tipo_float",
+                "texto": "float"
+              },
+              {
+                "id": "tipo_str",
+                "texto": "str"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "parejas": [
+              {
+                "izquierdaId": "literal_entero",
+                "derechaId": "tipo_int"
+              },
+              {
+                "izquierdaId": "literal_decimal",
+                "derechaId": "tipo_float"
+              },
+              {
+                "izquierdaId": "literal_texto",
+                "derechaId": "tipo_str"
+              }
+            ]
+          },
+          "explicacion": "Un entero como 42 es int; un número con parte decimal como 3.14 es float; y el texto entre comillas, aunque contenga dígitos, es str.",
+          "concepto": "Tipos int, float y str",
+          "tiempo_video": 4486,
+          "tiempo_aparicion": 4620,
+          "dificultad": 2
+        },
+        {
+          "fixtureId": "cs50p-l00-q04",
+          "orden": 4,
+          "origen": "original",
+          "enunciado": "Ordena estas instrucciones para pedir un nombre, crear un saludo con una f-string y mostrarlo.",
+          "tipo": "visual",
+          "tipo_interaccion": "ordenar",
+          "configuracion": {
+            "elementos": [
+              {
+                "id": "capturar_nombre",
+                "texto": "nombre = input(\"Nombre: \")"
+              },
+              {
+                "id": "formatear_saludo",
+                "texto": "mensaje = f\"Hola, {nombre}\""
+              },
+              {
+                "id": "mostrar_saludo",
+                "texto": "print(mensaje)"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "orden": [
+              "capturar_nombre",
+              "formatear_saludo",
+              "mostrar_saludo"
+            ]
+          },
+          "explicacion": "Primero se obtiene el nombre, después se interpola en la f-string y finalmente se imprime el mensaje construido.",
+          "concepto": "Interpolación con f-strings",
+          "tiempo_video": 5090,
+          "tiempo_aparicion": 5220,
+          "dificultad": 2
+        },
+        {
+          "fixtureId": "cs50p-l00-q05",
+          "orden": 5,
+          "origen": "original",
+          "enunciado": "Una variable solo existe dentro del contexto en el que se define; ese contexto se llama ____.",
+          "tipo": "escrita",
+          "tipo_interaccion": "completar_espacios",
+          "configuracion": {
+            "plantilla": "Una variable solo existe dentro del contexto en el que se define; ese contexto se llama ____.",
+            "huecos": [
+              {
+                "id": "ambito",
+                "marcador": "____"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "huecos": {
+              "ambito": [
+                "ámbito",
+                "scope"
+              ]
+            }
+          },
+          "explicacion": "El ámbito o scope delimita dónde existe una variable. Una variable local no está disponible automáticamente fuera del contexto donde se definió.",
+          "concepto": "Ámbito de variables",
+          "tiempo_video": 6019,
+          "tiempo_aparicion": 6120,
+          "dificultad": 3
+        }
+      ]
+    },
+    {
+      "seedLessonIndex": 1,
+      "title": "Condicionales",
+      "seedSourceTitle": "Conditionals",
+      "databaseContentId": null,
+      "videoUrl": "https://cdn.cs50.net/python/2022/x/lectures/1/lecture1-360p.mp4",
+      "transcriptFile": "media/cs50p/lecture-1.es.vtt",
+      "durationSeconds": null,
+      "transcriptCoverageEndSeconds": 3366,
+      "evaluation": {
+        "tipo": "cuestionario_video",
+        "databaseEvaluationId": null
+      },
+      "questionCount": 5,
+      "questions": [
+        {
+          "fixtureId": "cs50p-l01-q01",
+          "orden": 1,
+          "origen": "original",
+          "enunciado": "¿Qué resultado puede producir una expresión booleana como x > y?",
+          "tipo": "escrita",
+          "tipo_interaccion": "opcion_multiple",
+          "configuracion": {
+            "seleccion": "unica"
+          },
+          "opciones_pregunta": [
+            {
+              "valor": "a",
+              "texto": "True o False",
+              "orden": 1,
+              "es_correcta": true
+            },
+            {
+              "valor": "b",
+              "texto": "Un módulo de Python",
+              "orden": 2,
+              "es_correcta": false
+            },
+            {
+              "valor": "c",
+              "texto": "Una lista de variables",
+              "orden": 3,
+              "es_correcta": false
+            },
+            {
+              "valor": "d",
+              "texto": "Una cadena siempre vacía",
+              "orden": 4,
+              "es_correcta": false
+            }
+          ],
+          "respuesta_correcta": {
+            "valor": "a"
+          },
+          "explicacion": "Una comparación produce un resultado booleano: True cuando la relación se cumple y False cuando no se cumple.",
+          "concepto": "Expresiones booleanas",
+          "tiempo_video": 266,
+          "tiempo_aparicion": 390,
+          "dificultad": 1
+        },
+        {
+          "fixtureId": "cs50p-l01-q02",
+          "orden": 2,
+          "origen": "original",
+          "enunciado": "Relaciona cada operador lógico con su significado.",
+          "tipo": "visual",
+          "tipo_interaccion": "asociacion",
+          "configuracion": {
+            "elementosIzquierda": [
+              {
+                "id": "op_and",
+                "texto": "and"
+              },
+              {
+                "id": "op_or",
+                "texto": "or"
+              }
+            ],
+            "elementosDerecha": [
+              {
+                "id": "significado_ambos",
+                "texto": "Exige que las dos condiciones sean verdaderas"
+              },
+              {
+                "id": "significado_cualquiera",
+                "texto": "Basta con que una de las condiciones sea verdadera"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "parejas": [
+              {
+                "izquierdaId": "op_and",
+                "derechaId": "significado_ambos"
+              },
+              {
+                "izquierdaId": "op_or",
+                "derechaId": "significado_cualquiera"
+              }
+            ]
+          },
+          "explicacion": "and exige que las dos condiciones sean verdaderas; or permite que se cumpla cualquiera de ellas.",
+          "concepto": "Operadores lógicos",
+          "tiempo_video": 1788,
+          "tiempo_aparicion": 1890,
+          "dificultad": 2
+        },
+        {
+          "fixtureId": "cs50p-l01-q03",
+          "orden": 3,
+          "origen": "original",
+          "enunciado": "La expresión 17 % 5 == 2 es verdadera.",
+          "tipo": "escrita",
+          "tipo_interaccion": "verdadero_falso",
+          "configuracion": {
+            "seleccion": "unica"
+          },
+          "opciones_pregunta": [
+            {
+              "valor": "verdadero",
+              "texto": "Verdadero",
+              "orden": 1,
+              "es_correcta": true
+            },
+            {
+              "valor": "falso",
+              "texto": "Falso",
+              "orden": 2,
+              "es_correcta": false
+            }
+          ],
+          "respuesta_correcta": {
+            "valor": "verdadero"
+          },
+          "explicacion": "% calcula el resto de la división entera: al dividir 17 entre 5, el resto es 2, así que la comparación resulta verdadera.",
+          "concepto": "Operador módulo y resto",
+          "tiempo_video": 2097,
+          "tiempo_aparicion": 2220,
+          "dificultad": 2
+        },
+        {
+          "fixtureId": "cs50p-l01-q04",
+          "orden": 4,
+          "origen": "original",
+          "enunciado": "Ordena las ramas para expresar una primera condición, una alternativa condicional y un caso por defecto.",
+          "tipo": "visual",
+          "tipo_interaccion": "ordenar",
+          "configuracion": {
+            "elementos": [
+              {
+                "id": "rama_if",
+                "texto": "if: comprobar la primera condición"
+              },
+              {
+                "id": "rama_elif",
+                "texto": "elif: comprobar otra condición si las anteriores fallaron"
+              },
+              {
+                "id": "rama_else",
+                "texto": "else: ejecutar el caso restante"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "orden": [
+              "rama_if",
+              "rama_elif",
+              "rama_else"
+            ]
+          },
+          "explicacion": "La cadena empieza con if, puede continuar con una o más ramas elif y termina opcionalmente con else como alternativa final.",
+          "concepto": "Estructura de ramas condicionales",
+          "tiempo_video": 1801,
+          "tiempo_aparicion": 2700,
+          "dificultad": 2
+        },
+        {
+          "fixtureId": "cs50p-l01-q05",
+          "orden": 5,
+          "origen": "original",
+          "enunciado": "Completa la palabra clave que inicia una selección de patrones: ____ valor: case \"Gryffindor\": ...",
+          "tipo": "escrita",
+          "tipo_interaccion": "completar_espacios",
+          "configuracion": {
+            "plantilla": "____ valor:\n    case \"Gryffindor\": ...",
+            "huecos": [
+              {
+                "id": "palabra_match",
+                "marcador": "____"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "huecos": {
+              "palabra_match": [
+                "match"
+              ]
+            }
+          },
+          "explicacion": "match introduce la expresión que se compara con los patrones de las distintas ramas case.",
+          "concepto": "Estructura match/case",
+          "tiempo_video": 3198,
+          "tiempo_aparicion": 3330,
+          "dificultad": 2
+        }
+      ]
+    },
+    {
+      "seedLessonIndex": 2,
+      "title": "Bucles",
+      "seedSourceTitle": "Loops",
+      "databaseContentId": null,
+      "videoUrl": "https://cdn.cs50.net/python/2022/x/lectures/2/lecture2-360p.mp4",
+      "transcriptFile": "media/cs50p/lecture-2.es.vtt",
+      "durationSeconds": null,
+      "transcriptCoverageEndSeconds": 4845,
+      "evaluation": {
+        "tipo": "cuestionario_video",
+        "databaseEvaluationId": null
+      },
+      "questionCount": 5,
+      "questions": [
+        {
+          "fixtureId": "cs50p-l02-q01",
+          "orden": 1,
+          "origen": "original",
+          "enunciado": "¿Cuándo vuelve a ejecutarse el cuerpo de un bucle while?",
+          "tipo": "escrita",
+          "tipo_interaccion": "opcion_multiple",
+          "configuracion": {
+            "seleccion": "unica"
+          },
+          "opciones_pregunta": [
+            {
+              "valor": "a",
+              "texto": "Mientras su condición siga siendo verdadera",
+              "orden": 1,
+              "es_correcta": true
+            },
+            {
+              "valor": "b",
+              "texto": "Solo cuando la condición sea una cadena",
+              "orden": 2,
+              "es_correcta": false
+            },
+            {
+              "valor": "c",
+              "texto": "Exactamente una vez, sin comprobar la condición",
+              "orden": 3,
+              "es_correcta": false
+            },
+            {
+              "valor": "d",
+              "texto": "Únicamente después de que termine el programa",
+              "orden": 4,
+              "es_correcta": false
+            }
+          ],
+          "respuesta_correcta": {
+            "valor": "a"
+          },
+          "explicacion": "Un bucle while comprueba su condición y repite el cuerpo mientras el resultado sea verdadero. Cuando deja de cumplirse, el bucle termina.",
+          "concepto": "Bucle while",
+          "tiempo_video": 394,
+          "tiempo_aparicion": 510,
+          "dificultad": 1
+        },
+        {
+          "fixtureId": "cs50p-l02-q02",
+          "orden": 2,
+          "origen": "original",
+          "enunciado": "La instrucción break termina inmediatamente el bucle en el que se ejecuta.",
+          "tipo": "escrita",
+          "tipo_interaccion": "verdadero_falso",
+          "configuracion": {
+            "seleccion": "unica"
+          },
+          "opciones_pregunta": [
+            {
+              "valor": "verdadero",
+              "texto": "Verdadero",
+              "orden": 1,
+              "es_correcta": true
+            },
+            {
+              "valor": "falso",
+              "texto": "Falso",
+              "orden": 2,
+              "es_correcta": false
+            }
+          ],
+          "respuesta_correcta": {
+            "valor": "verdadero"
+          },
+          "explicacion": "break sale del bucle de inmediato. A diferencia de continue, no pasa a la siguiente iteración.",
+          "concepto": "Salida anticipada con break",
+          "tiempo_video": 1760,
+          "tiempo_aparicion": 1860,
+          "dificultad": 1
+        },
+        {
+          "fixtureId": "cs50p-l02-q03",
+          "orden": 3,
+          "origen": "original",
+          "enunciado": "Ordena los pasos para definir y ejecutar la función principal del programa.",
+          "tipo": "visual",
+          "tipo_interaccion": "ordenar",
+          "configuracion": {
+            "elementos": [
+              {
+                "id": "definir_main",
+                "texto": "Definir def main():"
+              },
+              {
+                "id": "poner_logica",
+                "texto": "Colocar la lógica del programa dentro del bloque indentado"
+              },
+              {
+                "id": "invocar_main",
+                "texto": "Llamar a main() después de definirla"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "orden": [
+              "definir_main",
+              "poner_logica",
+              "invocar_main"
+            ]
+          },
+          "explicacion": "Primero se define la función y su cuerpo; después se llama a main() para ejecutar el programa.",
+          "concepto": "Organización con main",
+          "tiempo_video": 1950,
+          "tiempo_aparicion": 2160,
+          "dificultad": 2
+        },
+        {
+          "fixtureId": "cs50p-l02-q04",
+          "orden": 4,
+          "origen": "original",
+          "enunciado": "En el diccionario {\"name\": \"Hermione\", \"house\": \"Gryffindor\"}, relaciona cada clave con su valor.",
+          "tipo": "visual",
+          "tipo_interaccion": "asociacion",
+          "configuracion": {
+            "elementosIzquierda": [
+              {
+                "id": "clave_name",
+                "texto": "name"
+              },
+              {
+                "id": "clave_house",
+                "texto": "house"
+              }
+            ],
+            "elementosDerecha": [
+              {
+                "id": "valor_hermione",
+                "texto": "Hermione"
+              },
+              {
+                "id": "valor_gryffindor",
+                "texto": "Gryffindor"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "parejas": [
+              {
+                "izquierdaId": "clave_name",
+                "derechaId": "valor_hermione"
+              },
+              {
+                "izquierdaId": "clave_house",
+                "derechaId": "valor_gryffindor"
+              }
+            ]
+          },
+          "explicacion": "Un diccionario almacena asociaciones entre claves y valores. Aquí name busca el nombre y house busca la casa.",
+          "concepto": "Claves y valores de un diccionario",
+          "tiempo_video": 2781,
+          "tiempo_aparicion": 2940,
+          "dificultad": 2
+        },
+        {
+          "fixtureId": "cs50p-l02-q05",
+          "orden": 5,
+          "origen": "original",
+          "enunciado": "La palabra ____ representa en Python la ausencia de un valor.",
+          "tipo": "escrita",
+          "tipo_interaccion": "completar_espacios",
+          "configuracion": {
+            "plantilla": "La palabra ____ representa en Python la ausencia de un valor.",
+            "huecos": [
+              {
+                "id": "valor_nulo",
+                "marcador": "____"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "huecos": {
+              "valor_nulo": [
+                "None"
+              ]
+            }
+          },
+          "explicacion": "None es el valor especial de Python que se utiliza para indicar que no hay un valor disponible.",
+          "concepto": "Valor None",
+          "tiempo_video": 3602,
+          "tiempo_aparicion": 3720,
+          "dificultad": 2
+        }
+      ]
+    },
+    {
+      "seedLessonIndex": 3,
+      "title": "Excepciones",
+      "seedSourceTitle": "Exceptions",
+      "databaseContentId": null,
+      "videoUrl": "https://cdn.cs50.net/python/2022/x/lectures/3/lecture3-360p.mp4",
+      "transcriptFile": "media/cs50p/lecture-3.es.vtt",
+      "durationSeconds": null,
+      "transcriptCoverageEndSeconds": 2673,
+      "evaluation": {
+        "tipo": "cuestionario_video",
+        "databaseEvaluationId": null
+      },
+      "questionCount": 5,
+      "questions": [
+        {
+          "fixtureId": "cs50p-l03-q01",
+          "orden": 1,
+          "origen": "original",
+          "enunciado": "¿Qué describe mejor un SyntaxError?",
+          "tipo": "escrita",
+          "tipo_interaccion": "opcion_multiple",
+          "configuracion": {
+            "seleccion": "unica"
+          },
+          "opciones_pregunta": [
+            {
+              "valor": "a",
+              "texto": "Un problema de sintaxis en el código que debe corregirse",
+              "orden": 1,
+              "es_correcta": true
+            },
+            {
+              "valor": "b",
+              "texto": "Una variable que siempre contiene None",
+              "orden": 2,
+              "es_correcta": false
+            },
+            {
+              "valor": "c",
+              "texto": "Un archivo que no se ha importado desde PyPI",
+              "orden": 3,
+              "es_correcta": false
+            },
+            {
+              "valor": "d",
+              "texto": "Una condición que terminó un bucle normalmente",
+              "orden": 4,
+              "es_correcta": false
+            }
+          ],
+          "respuesta_correcta": {
+            "valor": "a"
+          },
+          "explicacion": "SyntaxError indica que el código no respeta la sintaxis que Python puede analizar; se corrige el código antes de poder ejecutarlo.",
+          "concepto": "Errores de sintaxis",
+          "tiempo_video": 99,
+          "tiempo_aparicion": 300,
+          "dificultad": 1
+        },
+        {
+          "fixtureId": "cs50p-l03-q02",
+          "orden": 2,
+          "origen": "original",
+          "enunciado": "Un bloque except puede gestionar una excepción que se produzca al ejecutar el código protegido por try.",
+          "tipo": "escrita",
+          "tipo_interaccion": "verdadero_falso",
+          "configuracion": {
+            "seleccion": "unica"
+          },
+          "opciones_pregunta": [
+            {
+              "valor": "verdadero",
+              "texto": "Verdadero",
+              "orden": 1,
+              "es_correcta": true
+            },
+            {
+              "valor": "falso",
+              "texto": "Falso",
+              "orden": 2,
+              "es_correcta": false
+            }
+          ],
+          "respuesta_correcta": {
+            "valor": "verdadero"
+          },
+          "explicacion": "try delimita el código que puede fallar; si se produce una excepción que coincide con la indicada, se ejecuta el bloque except correspondiente.",
+          "concepto": "Manejo con try/except",
+          "tiempo_video": 711,
+          "tiempo_aparicion": 840,
+          "dificultad": 1
+        },
+        {
+          "fixtureId": "cs50p-l03-q03",
+          "orden": 3,
+          "origen": "original",
+          "enunciado": "Relaciona cada tipo de excepción con la situación que describe.",
+          "tipo": "visual",
+          "tipo_interaccion": "asociacion",
+          "configuracion": {
+            "elementosIzquierda": [
+              {
+                "id": "error_name",
+                "texto": "NameError"
+              },
+              {
+                "id": "error_type",
+                "texto": "TypeError"
+              }
+            ],
+            "elementosDerecha": [
+              {
+                "id": "causa_name",
+                "texto": "Se usa un nombre que no está definido"
+              },
+              {
+                "id": "causa_type",
+                "texto": "Una operación recibe un tipo de dato inadecuado"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "parejas": [
+              {
+                "izquierdaId": "error_name",
+                "derechaId": "causa_name"
+              },
+              {
+                "izquierdaId": "error_type",
+                "derechaId": "causa_type"
+              }
+            ]
+          },
+          "explicacion": "NameError indica que se usó un nombre no definido y TypeError que una operación no es compatible con el tipo de un valor.",
+          "concepto": "Tipos de excepciones",
+          "tiempo_video": 1561,
+          "tiempo_aparicion": 1650,
+          "dificultad": 2
+        },
+        {
+          "fixtureId": "cs50p-l03-q04",
+          "orden": 4,
+          "origen": "original",
+          "enunciado": "Ordena los bloques de una estructura try/except/else.",
+          "tipo": "visual",
+          "tipo_interaccion": "ordenar",
+          "configuracion": {
+            "elementos": [
+              {
+                "id": "bloque_try",
+                "texto": "try: ejecutar la operación que podría fallar"
+              },
+              {
+                "id": "bloque_except",
+                "texto": "except: gestionar la excepción indicada"
+              },
+              {
+                "id": "bloque_else",
+                "texto": "else: ejecutar el caso en que try terminó sin excepción"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "orden": [
+              "bloque_try",
+              "bloque_except",
+              "bloque_else"
+            ]
+          },
+          "explicacion": "La operación se coloca en try, los manejadores except van después y else puede añadirse para el caso en que try finalice con éxito.",
+          "concepto": "Flujo de try, except y else",
+          "tiempo_video": 1123,
+          "tiempo_aparicion": 1920,
+          "dificultad": 2
+        },
+        {
+          "fixtureId": "cs50p-l03-q05",
+          "orden": 5,
+          "origen": "original",
+          "enunciado": "Completa el valor que mantiene verdadero el bucle de reintento hasta que el código lo interrumpe: while ____:",
+          "tipo": "escrita",
+          "tipo_interaccion": "completar_espacios",
+          "configuracion": {
+            "plantilla": "while ____:",
+            "huecos": [
+              {
+                "id": "condicion_bucle",
+                "marcador": "____"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "huecos": {
+              "condicion_bucle": [
+                "True"
+              ]
+            }
+          },
+          "explicacion": "while True crea un bucle que continúa hasta que el programa sale explícitamente, por ejemplo con break tras recibir una entrada válida.",
+          "concepto": "Reintento con bucle while",
+          "tiempo_video": 1427,
+          "tiempo_aparicion": 2100,
+          "dificultad": 2
+        }
+      ]
+    },
+    {
+      "seedLessonIndex": 4,
+      "title": "Bibliotecas",
+      "seedSourceTitle": "Libraries",
+      "databaseContentId": null,
+      "videoUrl": "https://cdn.cs50.net/python/2022/x/lectures/4/lecture4-360p.mp4",
+      "transcriptFile": "media/cs50p/lecture-4.es.vtt",
+      "durationSeconds": null,
+      "transcriptCoverageEndSeconds": 4646,
+      "evaluation": {
+        "tipo": "cuestionario_video",
+        "databaseEvaluationId": null
+      },
+      "questionCount": 5,
+      "questions": [
+        {
+          "fixtureId": "cs50p-l04-q01",
+          "orden": 1,
+          "origen": "original",
+          "enunciado": "¿Qué llamada permite elegir aleatoriamente un elemento de una lista con el módulo random?",
+          "tipo": "escrita",
+          "tipo_interaccion": "opcion_multiple",
+          "configuracion": {
+            "seleccion": "unica"
+          },
+          "opciones_pregunta": [
+            {
+              "valor": "a",
+              "texto": "random.choice(elementos)",
+              "orden": 1,
+              "es_correcta": true
+            },
+            {
+              "valor": "b",
+              "texto": "sys.argv(elementos)",
+              "orden": 2,
+              "es_correcta": false
+            },
+            {
+              "valor": "c",
+              "texto": "json.random(elementos)",
+              "orden": 3,
+              "es_correcta": false
+            },
+            {
+              "valor": "d",
+              "texto": "elements.choice(random)",
+              "orden": 4,
+              "es_correcta": false
+            }
+          ],
+          "respuesta_correcta": {
+            "valor": "a"
+          },
+          "explicacion": "Después de importar random, se puede llamar a random.choice(secuencia) para obtener uno de sus elementos al azar.",
+          "concepto": "Funciones del módulo random",
+          "tiempo_video": 228,
+          "tiempo_aparicion": 360,
+          "dificultad": 1
+        },
+        {
+          "fixtureId": "cs50p-l04-q02",
+          "orden": 2,
+          "origen": "original",
+          "enunciado": "Ordena los pasos para utilizar de forma segura un argumento de línea de comandos.",
+          "tipo": "visual",
+          "tipo_interaccion": "ordenar",
+          "configuracion": {
+            "elementos": [
+              {
+                "id": "comprobar_argumentos",
+                "texto": "Comprobar que len(sys.argv) contiene el número esperado de elementos"
+              },
+              {
+                "id": "leer_argumento",
+                "texto": "Leer el argumento del índice adecuado de sys.argv"
+              },
+              {
+                "id": "usar_argumento",
+                "texto": "Utilizar el valor leído en el programa"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "orden": [
+              "comprobar_argumentos",
+              "leer_argumento",
+              "usar_argumento"
+            ]
+          },
+          "explicacion": "Primero se valida cuántos argumentos llegaron; así se evita intentar leer un índice que no existe. Luego se lee y utiliza el argumento.",
+          "concepto": "Validación de argumentos de línea de comandos",
+          "tiempo_video": 1741,
+          "tiempo_aparicion": 2340,
+          "dificultad": 2
+        },
+        {
+          "fixtureId": "cs50p-l04-q03",
+          "orden": 3,
+          "origen": "original",
+          "enunciado": "Un paquete de Python puede agrupar varios módulos.",
+          "tipo": "escrita",
+          "tipo_interaccion": "verdadero_falso",
+          "configuracion": {
+            "seleccion": "unica"
+          },
+          "opciones_pregunta": [
+            {
+              "valor": "verdadero",
+              "texto": "Verdadero",
+              "orden": 1,
+              "es_correcta": true
+            },
+            {
+              "valor": "falso",
+              "texto": "Falso",
+              "orden": 2,
+              "es_correcta": false
+            }
+          ],
+          "respuesta_correcta": {
+            "valor": "verdadero"
+          },
+          "explicacion": "Un paquete organiza código y puede contener módulos. En Python, también se utiliza el término paquete para bibliotecas instalables de terceros.",
+          "concepto": "Módulos y paquetes",
+          "tiempo_video": 2701,
+          "tiempo_aparicion": 2940,
+          "dificultad": 2
+        },
+        {
+          "fixtureId": "cs50p-l04-q04",
+          "orden": 4,
+          "origen": "original",
+          "enunciado": "Relaciona cada módulo o biblioteca con la tarea que permite realizar.",
+          "tipo": "visual",
+          "tipo_interaccion": "asociacion",
+          "configuracion": {
+            "elementosIzquierda": [
+              {
+                "id": "modulo_random",
+                "texto": "random"
+              },
+              {
+                "id": "modulo_sys",
+                "texto": "sys"
+              },
+              {
+                "id": "biblioteca_requests",
+                "texto": "requests"
+              }
+            ],
+            "elementosDerecha": [
+              {
+                "id": "tarea_azar",
+                "texto": "Elegir valores aleatorios"
+              },
+              {
+                "id": "tarea_argumentos",
+                "texto": "Acceder a argumentos de línea de comandos"
+              },
+              {
+                "id": "tarea_http",
+                "texto": "Realizar solicitudes HTTP"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "parejas": [
+              {
+                "izquierdaId": "modulo_random",
+                "derechaId": "tarea_azar"
+              },
+              {
+                "izquierdaId": "modulo_sys",
+                "derechaId": "tarea_argumentos"
+              },
+              {
+                "izquierdaId": "biblioteca_requests",
+                "derechaId": "tarea_http"
+              }
+            ]
+          },
+          "explicacion": "random ofrece funciones aleatorias; sys expone información del intérprete y los argumentos de ejecución; requests facilita las solicitudes web.",
+          "concepto": "Módulos y bibliotecas de Python",
+          "tiempo_video": 3252,
+          "tiempo_aparicion": 3420,
+          "dificultad": 2
+        },
+        {
+          "fixtureId": "cs50p-l04-q05",
+          "orden": 5,
+          "origen": "original",
+          "enunciado": "Completa el nombre que permite ejecutar main solo cuando el archivo se ejecuta directamente: if __name__ == \"____\":",
+          "tipo": "escrita",
+          "tipo_interaccion": "completar_espacios",
+          "configuracion": {
+            "plantilla": "if __name__ == \"____\":",
+            "huecos": [
+              {
+                "id": "nombre_main",
+                "marcador": "____"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "huecos": {
+              "nombre_main": [
+                "__main__"
+              ]
+            }
+          },
+          "explicacion": "Python asigna __main__ a __name__ cuando el archivo se ejecuta directamente. La comparación permite evitar ejecutar main al importar ese archivo.",
+          "concepto": "Punto de entrada __main__",
+          "tiempo_video": 4509,
+          "tiempo_aparicion": 4560,
+          "dificultad": 3
+        }
+      ]
+    },
+    {
+      "seedLessonIndex": 5,
+      "title": "Pruebas unitarias",
+      "seedSourceTitle": "Unit Tests",
+      "databaseContentId": null,
+      "videoUrl": "https://cdn.cs50.net/python/2022/x/lectures/5/lecture5-360p.mp4",
+      "transcriptFile": "media/cs50p/lecture-5.es.vtt",
+      "durationSeconds": null,
+      "transcriptCoverageEndSeconds": 3052,
+      "evaluation": {
+        "tipo": "cuestionario_video",
+        "databaseEvaluationId": null
+      },
+      "questionCount": 5,
+      "questions": [
+        {
+          "fixtureId": "cs50p-l05-q01",
+          "orden": 1,
+          "origen": "original",
+          "enunciado": "¿Qué nombre sigue la convención del ejemplo para un archivo de pruebas de calculator.py?",
+          "tipo": "escrita",
+          "tipo_interaccion": "opcion_multiple",
+          "configuracion": {
+            "seleccion": "unica"
+          },
+          "opciones_pregunta": [
+            {
+              "valor": "a",
+              "texto": "calculator_tests.py",
+              "orden": 1,
+              "es_correcta": false
+            },
+            {
+              "valor": "b",
+              "texto": "test_calculator.py",
+              "orden": 2,
+              "es_correcta": true
+            },
+            {
+              "valor": "c",
+              "texto": "calculator.py.test",
+              "orden": 3,
+              "es_correcta": false
+            },
+            {
+              "valor": "d",
+              "texto": "tests_calculator",
+              "orden": 4,
+              "es_correcta": false
+            }
+          ],
+          "respuesta_correcta": {
+            "valor": "b"
+          },
+          "explicacion": "El ejemplo usa el prefijo test_ en el nombre del archivo, convención que permite a pytest localizar archivos de pruebas.",
+          "concepto": "Convención de nombres para pruebas",
+          "tiempo_video": 271,
+          "tiempo_aparicion": 420,
+          "dificultad": 1
+        },
+        {
+          "fixtureId": "cs50p-l05-q02",
+          "orden": 2,
+          "origen": "original",
+          "enunciado": "Una única prueba con entrada 0 basta para detectar cualquier error en una función que calcula cuadrados.",
+          "tipo": "escrita",
+          "tipo_interaccion": "verdadero_falso",
+          "configuracion": {
+            "seleccion": "unica"
+          },
+          "opciones_pregunta": [
+            {
+              "valor": "verdadero",
+              "texto": "Verdadero",
+              "orden": 1,
+              "es_correcta": false
+            },
+            {
+              "valor": "falso",
+              "texto": "Falso",
+              "orden": 2,
+              "es_correcta": true
+            }
+          ],
+          "respuesta_correcta": {
+            "valor": "falso"
+          },
+          "explicacion": "Una implementación incorrecta como sumar el valor consigo mismo también devuelve 0 para la entrada 0. Probar más de un caso ayuda a descubrir errores que un único ejemplo no revela.",
+          "concepto": "Cobertura de casos de prueba",
+          "tiempo_video": 904,
+          "tiempo_aparicion": 1020,
+          "dificultad": 1
+        },
+        {
+          "fixtureId": "cs50p-l05-q03",
+          "orden": 3,
+          "origen": "original",
+          "enunciado": "Relaciona cada función de prueba del ejemplo con el tipo de entrada que comprueba.",
+          "tipo": "visual",
+          "tipo_interaccion": "asociacion",
+          "configuracion": {
+            "elementosIzquierda": [
+              {
+                "id": "test_positive",
+                "texto": "test_positive"
+              },
+              {
+                "id": "test_negative",
+                "texto": "test_negative"
+              },
+              {
+                "id": "test_zero",
+                "texto": "test_zero"
+              }
+            ],
+            "elementosDerecha": [
+              {
+                "id": "caso_positivo",
+                "texto": "Un número positivo"
+              },
+              {
+                "id": "caso_negativo",
+                "texto": "Un número negativo"
+              },
+              {
+                "id": "caso_cero",
+                "texto": "El valor cero"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "parejas": [
+              {
+                "izquierdaId": "test_positive",
+                "derechaId": "caso_positivo"
+              },
+              {
+                "izquierdaId": "test_negative",
+                "derechaId": "caso_negativo"
+              },
+              {
+                "izquierdaId": "test_zero",
+                "derechaId": "caso_cero"
+              }
+            ]
+          },
+          "explicacion": "Separar casos positivos, negativos y cero hace más claro qué comportamiento verifica cada función de prueba.",
+          "concepto": "Separación de casos de prueba",
+          "tiempo_video": 1767,
+          "tiempo_aparicion": 1920,
+          "dificultad": 2
+        },
+        {
+          "fixtureId": "cs50p-l05-q04",
+          "orden": 4,
+          "origen": "original",
+          "enunciado": "Ordena los pasos para comprobar con pytest que una llamada debe lanzar TypeError.",
+          "tipo": "visual",
+          "tipo_interaccion": "ordenar",
+          "configuracion": {
+            "elementos": [
+              {
+                "id": "contexto_raises",
+                "texto": "Abrir el contexto with pytest.raises(TypeError):"
+              },
+              {
+                "id": "llamada_invalida",
+                "texto": "Ejecutar dentro del bloque la llamada que debe producir TypeError"
+              },
+              {
+                "id": "resultado_prueba",
+                "texto": "pytest considera cumplida la comprobación si se lanza ese error"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "orden": [
+              "contexto_raises",
+              "llamada_invalida",
+              "resultado_prueba"
+            ]
+          },
+          "explicacion": "pytest.raises espera que la excepción especificada ocurra dentro del bloque. Si no ocurre, la prueba falla.",
+          "concepto": "Comprobación de excepciones con pytest",
+          "tiempo_video": 2245,
+          "tiempo_aparicion": 2460,
+          "dificultad": 3
+        },
+        {
+          "fixtureId": "cs50p-l05-q05",
+          "orden": 5,
+          "origen": "original",
+          "enunciado": "Para tratar la carpeta de pruebas como un paquete importable, el ejemplo añade un archivo llamado ____.",
+          "tipo": "escrita",
+          "tipo_interaccion": "completar_espacios",
+          "configuracion": {
+            "plantilla": "Para tratar la carpeta de pruebas como un paquete importable, el ejemplo añade un archivo llamado ____.",
+            "huecos": [
+              {
+                "id": "archivo_init",
+                "marcador": "____"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "huecos": {
+              "archivo_init": [
+                "__init__.py"
+              ]
+            }
+          },
+          "explicacion": "El archivo __init__.py marca la carpeta como paquete de Python y permite organizar los módulos de prueba en ella.",
+          "concepto": "Paquete de pruebas",
+          "tiempo_video": 2946,
+          "tiempo_aparicion": 3000,
+          "dificultad": 3
+        }
+      ]
+    },
+    {
+      "seedLessonIndex": 6,
+      "title": "Lectura y escritura de archivos",
+      "seedSourceTitle": "File I/O",
+      "databaseContentId": null,
+      "videoUrl": "https://cdn.cs50.net/python/2022/x/lectures/6/lecture6-360p.mp4",
+      "transcriptFile": "media/cs50p/lecture-6.es.vtt",
+      "durationSeconds": null,
+      "transcriptCoverageEndSeconds": 5541,
+      "evaluation": {
+        "tipo": "cuestionario_video",
+        "databaseEvaluationId": null
+      },
+      "questionCount": 5,
+      "questions": [
+        {
+          "fixtureId": "cs50p-l06-q01",
+          "orden": 1,
+          "origen": "original",
+          "enunciado": "¿Qué administra automáticamente el bloque with open(...) al salir de él?",
+          "tipo": "escrita",
+          "tipo_interaccion": "opcion_multiple",
+          "configuracion": {
+            "seleccion": "unica"
+          },
+          "opciones_pregunta": [
+            {
+              "valor": "a",
+              "texto": "El cierre del archivo",
+              "orden": 1,
+              "es_correcta": true
+            },
+            {
+              "valor": "b",
+              "texto": "La eliminación permanente del archivo",
+              "orden": 2,
+              "es_correcta": false
+            },
+            {
+              "valor": "c",
+              "texto": "La conversión del archivo a CSV",
+              "orden": 3,
+              "es_correcta": false
+            },
+            {
+              "valor": "d",
+              "texto": "La ejecución de todos los bucles del programa",
+              "orden": 4,
+              "es_correcta": false
+            }
+          ],
+          "respuesta_correcta": {
+            "valor": "a"
+          },
+          "explicacion": "El administrador de contexto de with cierra el archivo al terminar el bloque, evitando depender de una llamada manual posterior a close().",
+          "concepto": "Gestión del ciclo de vida de archivos",
+          "tiempo_video": 884,
+          "tiempo_aparicion": 1080,
+          "dificultad": 1
+        },
+        {
+          "fixtureId": "cs50p-l06-q02",
+          "orden": 2,
+          "origen": "original",
+          "enunciado": "readlines() devuelve las líneas del archivo como una lista.",
+          "tipo": "escrita",
+          "tipo_interaccion": "verdadero_falso",
+          "configuracion": {
+            "seleccion": "unica"
+          },
+          "opciones_pregunta": [
+            {
+              "valor": "verdadero",
+              "texto": "Verdadero",
+              "orden": 1,
+              "es_correcta": true
+            },
+            {
+              "valor": "falso",
+              "texto": "Falso",
+              "orden": 2,
+              "es_correcta": false
+            }
+          ],
+          "respuesta_correcta": {
+            "valor": "verdadero"
+          },
+          "explicacion": "readlines() lee las líneas y las devuelve agrupadas en una lista; también se puede iterar directamente sobre el archivo.",
+          "concepto": "Lectura de líneas",
+          "tiempo_video": 1002,
+          "tiempo_aparicion": 1800,
+          "dificultad": 1
+        },
+        {
+          "fixtureId": "cs50p-l06-q03",
+          "orden": 3,
+          "origen": "original",
+          "enunciado": "Relaciona cada modo de escritura con su comportamiento sobre el contenido existente.",
+          "tipo": "visual",
+          "tipo_interaccion": "asociacion",
+          "configuracion": {
+            "elementosIzquierda": [
+              {
+                "id": "modo_w",
+                "texto": "w"
+              },
+              {
+                "id": "modo_a",
+                "texto": "a"
+              }
+            ],
+            "elementosDerecha": [
+              {
+                "id": "comportamiento_truncar",
+                "texto": "Escribe desde el inicio y reemplaza el contenido previo"
+              },
+              {
+                "id": "comportamiento_anadir",
+                "texto": "Añade contenido al final del archivo"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "parejas": [
+              {
+                "izquierdaId": "modo_w",
+                "derechaId": "comportamiento_truncar"
+              },
+              {
+                "izquierdaId": "modo_a",
+                "derechaId": "comportamiento_anadir"
+              }
+            ]
+          },
+          "explicacion": "El modo w crea o trunca el archivo para escribir desde el principio. El modo a conserva el contenido y añade al final.",
+          "concepto": "Modos de escritura w y a",
+          "tiempo_video": 4472,
+          "tiempo_aparicion": 4560,
+          "dificultad": 2
+        },
+        {
+          "fixtureId": "cs50p-l06-q04",
+          "orden": 4,
+          "origen": "original",
+          "enunciado": "Ordena los pasos para escribir un diccionario como fila CSV con DictWriter.",
+          "tipo": "visual",
+          "tipo_interaccion": "ordenar",
+          "configuracion": {
+            "elementos": [
+              {
+                "id": "definir_campos",
+                "texto": "Definir los nombres de las columnas en fieldnames"
+              },
+              {
+                "id": "crear_escritor",
+                "texto": "Crear csv.DictWriter con el archivo y fieldnames"
+              },
+              {
+                "id": "escribir_cabecera",
+                "texto": "Llamar a writeheader()"
+              },
+              {
+                "id": "escribir_fila",
+                "texto": "Llamar a writerow() con los datos de la fila"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "orden": [
+              "definir_campos",
+              "crear_escritor",
+              "escribir_cabecera",
+              "escribir_fila"
+            ]
+          },
+          "explicacion": "DictWriter necesita los nombres y el orden de las columnas; con el escritor configurado se escribe la cabecera y después cada fila.",
+          "concepto": "Escritura estructurada de CSV",
+          "tiempo_video": 4614,
+          "tiempo_aparicion": 4920,
+          "dificultad": 3
+        },
+        {
+          "fixtureId": "cs50p-l06-q05",
+          "orden": 5,
+          "origen": "original",
+          "enunciado": "Completa la llamada de Pillow que abre una imagen: imagen = Image.____(\"foto.jpg\").",
+          "tipo": "escrita",
+          "tipo_interaccion": "completar_espacios",
+          "configuracion": {
+            "plantilla": "imagen = Image.____(\"foto.jpg\")",
+            "huecos": [
+              {
+                "id": "funcion_apertura_imagen",
+                "marcador": "____"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "huecos": {
+              "funcion_apertura_imagen": [
+                "open"
+              ]
+            }
+          },
+          "explicacion": "Pillow ofrece Image.open() para abrir una imagen y trabajar con ella desde Python.",
+          "concepto": "Apertura de imágenes con Pillow",
+          "tiempo_video": 5247,
+          "tiempo_aparicion": 5400,
+          "dificultad": 3
+        }
+      ]
+    },
+    {
+      "seedLessonIndex": 7,
+      "title": "Expresiones regulares",
+      "seedSourceTitle": "Regular Expressions",
+      "databaseContentId": null,
+      "videoUrl": "https://cdn.cs50.net/python/2022/x/lectures/7/lecture7-360p.mp4",
+      "transcriptFile": "media/cs50p/lecture-7.es.vtt",
+      "durationSeconds": null,
+      "transcriptCoverageEndSeconds": 7498,
+      "evaluation": {
+        "tipo": "cuestionario_video",
+        "databaseEvaluationId": null
+      },
+      "questionCount": 5,
+      "questions": [
+        {
+          "fixtureId": "cs50p-l07-q01",
+          "orden": 1,
+          "origen": "original",
+          "enunciado": "¿Qué función permite buscar una coincidencia en cualquier posición de una cadena?",
+          "tipo": "escrita",
+          "tipo_interaccion": "opcion_multiple",
+          "configuracion": {
+            "seleccion": "unica"
+          },
+          "opciones_pregunta": [
+            {
+              "valor": "a",
+              "texto": "re.search",
+              "orden": 1,
+              "es_correcta": true
+            },
+            {
+              "valor": "b",
+              "texto": "re.sub",
+              "orden": 2,
+              "es_correcta": false
+            },
+            {
+              "valor": "c",
+              "texto": "csv.DictReader",
+              "orden": 3,
+              "es_correcta": false
+            },
+            {
+              "valor": "d",
+              "texto": "sys.argv",
+              "orden": 4,
+              "es_correcta": false
+            }
+          ],
+          "respuesta_correcta": {
+            "valor": "a"
+          },
+          "explicacion": "re.search recorre el texto hasta encontrar una coincidencia. re.match, en cambio, intenta coincidir desde el principio.",
+          "concepto": "Búsqueda de patrones con re.search",
+          "tiempo_video": 696,
+          "tiempo_aparicion": 840,
+          "dificultad": 1
+        },
+        {
+          "fixtureId": "cs50p-l07-q02",
+          "orden": 2,
+          "origen": "original",
+          "enunciado": "El prefijo r de una cadena raw conserva la barra invertida para que la expresión regular reciba secuencias como \\d.",
+          "tipo": "escrita",
+          "tipo_interaccion": "verdadero_falso",
+          "configuracion": {
+            "seleccion": "unica"
+          },
+          "opciones_pregunta": [
+            {
+              "valor": "verdadero",
+              "texto": "Verdadero",
+              "orden": 1,
+              "es_correcta": true
+            },
+            {
+              "valor": "falso",
+              "texto": "Falso",
+              "orden": 2,
+              "es_correcta": false
+            }
+          ],
+          "respuesta_correcta": {
+            "valor": "verdadero"
+          },
+          "explicacion": "Una cadena raw evita que Python trate la barra invertida como un escape ordinario antes de pasar el patrón al módulo re.",
+          "concepto": "Cadenas raw para patrones",
+          "tiempo_video": 1679,
+          "tiempo_aparicion": 1860,
+          "dificultad": 2
+        },
+        {
+          "fixtureId": "cs50p-l07-q03",
+          "orden": 3,
+          "origen": "original",
+          "enunciado": "Relaciona cada cuantificador con la cantidad de repeticiones que permite.",
+          "tipo": "visual",
+          "tipo_interaccion": "asociacion",
+          "configuracion": {
+            "elementosIzquierda": [
+              {
+                "id": "cuantificador_mas",
+                "texto": "+"
+              },
+              {
+                "id": "cuantificador_asterisco",
+                "texto": "*"
+              },
+              {
+                "id": "cuantificador_interrogacion",
+                "texto": "?"
+              }
+            ],
+            "elementosDerecha": [
+              {
+                "id": "repeticion_uno_o_mas",
+                "texto": "Una o más repeticiones"
+              },
+              {
+                "id": "repeticion_cero_o_mas",
+                "texto": "Cero o más repeticiones"
+              },
+              {
+                "id": "repeticion_opcional",
+                "texto": "Elemento opcional: cero o una vez"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "parejas": [
+              {
+                "izquierdaId": "cuantificador_mas",
+                "derechaId": "repeticion_uno_o_mas"
+              },
+              {
+                "izquierdaId": "cuantificador_asterisco",
+                "derechaId": "repeticion_cero_o_mas"
+              },
+              {
+                "izquierdaId": "cuantificador_interrogacion",
+                "derechaId": "repeticion_opcional"
+              }
+            ]
+          },
+          "explicacion": "+ exige al menos una repetición; * permite ninguna o varias; ? permite que el elemento aparezca cero o una vez.",
+          "concepto": "Cuantificadores de expresiones regulares",
+          "tiempo_video": 3881,
+          "tiempo_aparicion": 4020,
+          "dificultad": 2
+        },
+        {
+          "fixtureId": "cs50p-l07-q04",
+          "orden": 4,
+          "origen": "original",
+          "enunciado": "Ordena los pasos para probar si un texto empieza con un patrón usando re.match.",
+          "tipo": "visual",
+          "tipo_interaccion": "ordenar",
+          "configuracion": {
+            "elementos": [
+              {
+                "id": "definir_patron",
+                "texto": "Definir el patrón que se quiere comprobar"
+              },
+              {
+                "id": "llamar_match",
+                "texto": "Llamar a re.match(patron, texto)"
+              },
+              {
+                "id": "comprobar_resultado",
+                "texto": "Comprobar si la llamada devolvió una coincidencia"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "orden": [
+              "definir_patron",
+              "llamar_match",
+              "comprobar_resultado"
+            ]
+          },
+          "explicacion": "Primero se define el patrón; re.match lo intenta desde el inicio de la cadena y el resultado permite saber si hubo coincidencia.",
+          "concepto": "Coincidencia al inicio con re.match",
+          "tiempo_video": 4342,
+          "tiempo_aparicion": 4500,
+          "dificultad": 2
+        },
+        {
+          "fixtureId": "cs50p-l07-q05",
+          "orden": 5,
+          "origen": "original",
+          "enunciado": "Para obtener el primer grupo capturado de una coincidencia, se llama a coincidencia.____(1).",
+          "tipo": "escrita",
+          "tipo_interaccion": "completar_espacios",
+          "configuracion": {
+            "plantilla": "coincidencia.____(1)",
+            "huecos": [
+              {
+                "id": "metodo_grupo",
+                "marcador": "____"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "huecos": {
+              "metodo_grupo": [
+                "group"
+              ]
+            }
+          },
+          "explicacion": "Los paréntesis capturadores guardan partes del texto coincidente. group(1) devuelve el contenido del primer grupo capturado.",
+          "concepto": "Grupos de captura",
+          "tiempo_video": 5080,
+          "tiempo_aparicion": 5280,
+          "dificultad": 3
+        }
+      ]
+    },
+    {
+      "seedLessonIndex": 8,
+      "title": "Programación orientada a objetos",
+      "seedSourceTitle": "Object-Oriented Programming",
+      "databaseContentId": null,
+      "videoUrl": "https://cdn.cs50.net/python/2022/x/lectures/8/lecture8-360p.mp4",
+      "transcriptFile": "media/cs50p/lecture-8.es.vtt",
+      "durationSeconds": null,
+      "transcriptCoverageEndSeconds": 10055,
+      "evaluation": {
+        "tipo": "cuestionario_video",
+        "databaseEvaluationId": null
+      },
+      "questionCount": 5,
+      "questions": [
+        {
+          "fixtureId": "cs50p-l08-q01",
+          "orden": 1,
+          "origen": "original",
+          "enunciado": "¿Qué método define el texto que produce str(objeto) para una instancia?",
+          "tipo": "escrita",
+          "tipo_interaccion": "opcion_multiple",
+          "configuracion": {
+            "seleccion": "unica"
+          },
+          "opciones_pregunta": [
+            {
+              "valor": "a",
+              "texto": "__str__",
+              "orden": 1,
+              "es_correcta": true
+            },
+            {
+              "valor": "b",
+              "texto": "__init__",
+              "orden": 2,
+              "es_correcta": false
+            },
+            {
+              "valor": "c",
+              "texto": "__main__",
+              "orden": 3,
+              "es_correcta": false
+            },
+            {
+              "valor": "d",
+              "texto": "__name__",
+              "orden": 4,
+              "es_correcta": false
+            }
+          ],
+          "respuesta_correcta": {
+            "valor": "a"
+          },
+          "explicacion": "__str__ es el método especial que proporciona una representación textual del objeto cuando se convierte a cadena.",
+          "concepto": "Representación textual de objetos",
+          "tiempo_video": 3984,
+          "tiempo_aparicion": 4140,
+          "dificultad": 2
+        },
+        {
+          "fixtureId": "cs50p-l08-q02",
+          "orden": 2,
+          "origen": "original",
+          "enunciado": "Relaciona cada forma de acceso con su sintaxis habitual en Python.",
+          "tipo": "visual",
+          "tipo_interaccion": "asociacion",
+          "configuracion": {
+            "elementosIzquierda": [
+              {
+                "id": "acceso_property",
+                "texto": "Propiedad definida con @property"
+              },
+              {
+                "id": "acceso_metodo",
+                "texto": "Método ordinario"
+              }
+            ],
+            "elementosDerecha": [
+              {
+                "id": "sintaxis_atributo",
+                "texto": "objeto.house"
+              },
+              {
+                "id": "sintaxis_llamada",
+                "texto": "objeto.get_house()"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "parejas": [
+              {
+                "izquierdaId": "acceso_property",
+                "derechaId": "sintaxis_atributo"
+              },
+              {
+                "izquierdaId": "acceso_metodo",
+                "derechaId": "sintaxis_llamada"
+              }
+            ]
+          },
+          "explicacion": "Una propiedad se consulta con sintaxis de atributo, mientras que un método ordinario se invoca con paréntesis.",
+          "concepto": "Propiedades y métodos",
+          "tiempo_video": 4786,
+          "tiempo_aparicion": 5040,
+          "dificultad": 2
+        },
+        {
+          "fixtureId": "cs50p-l08-q03",
+          "orden": 3,
+          "origen": "original",
+          "enunciado": "Toda clase de Python debe representar necesariamente una entidad del mundo real.",
+          "tipo": "escrita",
+          "tipo_interaccion": "verdadero_falso",
+          "configuracion": {
+            "seleccion": "unica"
+          },
+          "opciones_pregunta": [
+            {
+              "valor": "verdadero",
+              "texto": "Verdadero",
+              "orden": 1,
+              "es_correcta": false
+            },
+            {
+              "valor": "falso",
+              "texto": "Falso",
+              "orden": 2,
+              "es_correcta": true
+            }
+          ],
+          "respuesta_correcta": {
+            "valor": "falso"
+          },
+          "explicacion": "Una clase puede modelar datos y comportamiento sin corresponder literalmente a una entidad física del mundo real.",
+          "concepto": "Abstracción con clases",
+          "tiempo_video": 7023,
+          "tiempo_aparicion": 7200,
+          "dificultad": 2
+        },
+        {
+          "fixtureId": "cs50p-l08-q04",
+          "orden": 4,
+          "origen": "original",
+          "enunciado": "Ordena los pasos para inicializar una subclase que reutiliza la inicialización de su clase padre.",
+          "tipo": "visual",
+          "tipo_interaccion": "ordenar",
+          "configuracion": {
+            "elementos": [
+              {
+                "id": "declarar_subclase",
+                "texto": "Declarar class Student(Wizard):"
+              },
+              {
+                "id": "definir_init",
+                "texto": "Definir el método __init__ de Student"
+              },
+              {
+                "id": "llamar_super",
+                "texto": "Llamar a super().__init__(...) para inicializar la parte heredada"
+              },
+              {
+                "id": "asignar_atributos",
+                "texto": "Asignar los atributos propios de Student"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "orden": [
+              "declarar_subclase",
+              "definir_init",
+              "llamar_super",
+              "asignar_atributos"
+            ]
+          },
+          "explicacion": "La clase declara la herencia; su inicializador puede llamar a super().__init__ para reutilizar la inicialización de la clase padre antes de completar el estado propio.",
+          "concepto": "Herencia e inicialización con super",
+          "tiempo_video": 8647,
+          "tiempo_aparicion": 8820,
+          "dificultad": 3
+        },
+        {
+          "fixtureId": "cs50p-l08-q05",
+          "orden": 5,
+          "origen": "original",
+          "enunciado": "Al sobrecargar el operador + para una clase, el método especial que se implementa es ____.",
+          "tipo": "escrita",
+          "tipo_interaccion": "completar_espacios",
+          "configuracion": {
+            "plantilla": "Para sobrecargar +, una clase puede implementar ____.",
+            "huecos": [
+              {
+                "id": "metodo_suma",
+                "marcador": "____"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "huecos": {
+              "metodo_suma": [
+                "__add__"
+              ]
+            }
+          },
+          "explicacion": "__add__ define cómo se comporta el operador + entre instancias de la clase.",
+          "concepto": "Sobrecarga de operadores",
+          "tiempo_video": 9599,
+          "tiempo_aparicion": 9780,
+          "dificultad": 3
+        }
+      ]
+    },
+    {
+      "seedLessonIndex": 9,
+      "title": "Conceptos adicionales",
+      "seedSourceTitle": "Et Cetera",
+      "databaseContentId": null,
+      "videoUrl": "https://cdn.cs50.net/python/2022/x/lectures/9/lecture9-360p.mp4",
+      "transcriptFile": "media/cs50p/lecture-9.es.vtt",
+      "durationSeconds": null,
+      "transcriptCoverageEndSeconds": 8937,
+      "evaluation": {
+        "tipo": "cuestionario_video",
+        "databaseEvaluationId": null
+      },
+      "questionCount": 5,
+      "questions": [
+        {
+          "fixtureId": "cs50p-l09-q01",
+          "orden": 1,
+          "origen": "original",
+          "enunciado": "¿Qué característica distingue a un set de una lista cuando se añaden valores repetidos?",
+          "tipo": "escrita",
+          "tipo_interaccion": "opcion_multiple",
+          "configuracion": {
+            "seleccion": "unica"
+          },
+          "opciones_pregunta": [
+            {
+              "valor": "a",
+              "texto": "El set elimina los duplicados",
+              "orden": 1,
+              "es_correcta": true
+            },
+            {
+              "valor": "b",
+              "texto": "El set convierte todos los valores en cadenas",
+              "orden": 2,
+              "es_correcta": false
+            },
+            {
+              "valor": "c",
+              "texto": "El set conserva siempre el orden de inserción como una lista",
+              "orden": 3,
+              "es_correcta": false
+            },
+            {
+              "valor": "d",
+              "texto": "El set solo puede contener números enteros",
+              "orden": 4,
+              "es_correcta": false
+            }
+          ],
+          "respuesta_correcta": {
+            "valor": "a"
+          },
+          "explicacion": "Un set representa una colección de valores únicos; si se añade un duplicado, no aparece una segunda copia.",
+          "concepto": "Conjuntos y valores únicos",
+          "tiempo_video": 112,
+          "tiempo_aparicion": 300,
+          "dificultad": 1
+        },
+        {
+          "fixtureId": "cs50p-l09-q02",
+          "orden": 2,
+          "origen": "original",
+          "enunciado": "Escribir el nombre de una variable en mayúsculas hace que Python impida modificar su valor.",
+          "tipo": "escrita",
+          "tipo_interaccion": "verdadero_falso",
+          "configuracion": {
+            "seleccion": "unica"
+          },
+          "opciones_pregunta": [
+            {
+              "valor": "verdadero",
+              "texto": "Verdadero",
+              "orden": 1,
+              "es_correcta": false
+            },
+            {
+              "valor": "falso",
+              "texto": "Falso",
+              "orden": 2,
+              "es_correcta": true
+            }
+          ],
+          "respuesta_correcta": {
+            "valor": "falso"
+          },
+          "explicacion": "Usar mayúsculas es una convención para indicar que un valor debe tratarse como constante; Python no impide reasignarlo.",
+          "concepto": "Constantes por convención",
+          "tiempo_video": 1449,
+          "tiempo_aparicion": 1620,
+          "dificultad": 1
+        },
+        {
+          "fixtureId": "cs50p-l09-q03",
+          "orden": 3,
+          "origen": "original",
+          "enunciado": "Completa la anotación que indica que el parámetro n se espera como entero: def square(n: ____):",
+          "tipo": "escrita",
+          "tipo_interaccion": "completar_espacios",
+          "configuracion": {
+            "plantilla": "def square(n: ____):",
+            "huecos": [
+              {
+                "id": "anotacion_parametro",
+                "marcador": "____"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "huecos": {
+              "anotacion_parametro": [
+                "int"
+              ]
+            }
+          },
+          "explicacion": "La anotación n: int documenta el tipo esperado del parámetro. Las anotaciones de tipo ayudan a entender y analizar el código, pero Python no las hace cumplir automáticamente al ejecutarlo.",
+          "concepto": "Anotaciones de tipo",
+          "tiempo_video": 2039,
+          "tiempo_aparicion": 2280,
+          "dificultad": 2
+        },
+        {
+          "fixtureId": "cs50p-l09-q04",
+          "orden": 4,
+          "origen": "original",
+          "enunciado": "Ordena los pasos para dividir un nombre en partes, desempaquetarlas en variables y utilizar el primer nombre.",
+          "tipo": "visual",
+          "tipo_interaccion": "ordenar",
+          "configuracion": {
+            "elementos": [
+              {
+                "id": "dividir_nombre",
+                "texto": "Separar el texto del nombre con split(\" \")"
+              },
+              {
+                "id": "desempaquetar_partes",
+                "texto": "Asignar las partes a first y last"
+              },
+              {
+                "id": "usar_first",
+                "texto": "Utilizar first en el saludo"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "orden": [
+              "dividir_nombre",
+              "desempaquetar_partes",
+              "usar_first"
+            ]
+          },
+          "explicacion": "split(\" \") produce partes del nombre; el desempaquetado asigna esas partes a las variables en orden, y después se puede utilizar first en el saludo.",
+          "concepto": "Desempaquetado de valores",
+          "tiempo_video": 4247,
+          "tiempo_aparicion": 4620,
+          "dificultad": 2
+        },
+        {
+          "fixtureId": "cs50p-l09-q05",
+          "orden": 5,
+          "origen": "original",
+          "enunciado": "Relaciona cada función con lo que hace sobre los elementos de una colección.",
+          "tipo": "visual",
+          "tipo_interaccion": "asociacion",
+          "configuracion": {
+            "elementosIzquierda": [
+              {
+                "id": "funcion_map",
+                "texto": "map(funcion, valores)"
+              },
+              {
+                "id": "funcion_filter",
+                "texto": "filter(predicado, valores)"
+              }
+            ],
+            "elementosDerecha": [
+              {
+                "id": "accion_transformar",
+                "texto": "Aplicar una función a cada elemento"
+              },
+              {
+                "id": "accion_seleccionar",
+                "texto": "Conservar los elementos que cumplen una condición"
+              }
+            ]
+          },
+          "opciones_pregunta": [],
+          "respuesta_correcta": {
+            "parejas": [
+              {
+                "izquierdaId": "funcion_map",
+                "derechaId": "accion_transformar"
+              },
+              {
+                "izquierdaId": "funcion_filter",
+                "derechaId": "accion_seleccionar"
+              }
+            ]
+          },
+          "explicacion": "map aplica una función a cada valor; filter conserva los valores para los que el predicado resulta verdadero.",
+          "concepto": "Transformación y selección de colecciones",
+          "tiempo_video": 6583,
+          "tiempo_aparicion": 6900,
+          "dificultad": 3
+        }
+      ]
+    }
+  ]
+}

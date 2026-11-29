@@ -327,7 +327,7 @@ function pintar(tarjeta: HTMLElement, datos: EstadoPodcast & { error?: string })
     const puntos = document.createElement("span");
     puntos.className = "lesson-podcast__spinner";
     puntos.setAttribute("aria-hidden", "true");
-    progreso.append(puntos, "Creando el pódcast: escribiendo el guion y grabando las voces. Suele tardar menos de un minuto.");
+    progreso.append(puntos, "Creando el pódcast: escribiendo el guion y grabando las voces. Suele tardar alrededor de un minuto.");
     cuerpo.replaceChildren(progreso);
     consulta = window.setTimeout(() => void actualizar(tarjeta, "GET"), CADA_MS);
     return;

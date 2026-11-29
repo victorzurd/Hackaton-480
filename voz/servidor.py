@@ -50,6 +50,7 @@ MAX_AUDIO = 4 * 1024 * 1024  # WAV 16 kHz mono: ~2 min
 TIEMPO_MAXIMO = 60
 MAX_LINEAS_PODCAST = 150
 MAX_TEXTO_PODCAST = 40_000  # ~12 min de audio
+MAX_WAV_PODCAST = 80 * 1024 * 1024  # ~25 min de WAV a 24 kHz
 PAUSA_ENTRE_TURNOS = 0.35  # segundos de silencio al cambiar de voz
 
 
@@ -230,11 +231,29 @@ def generar_podcast(lineas: list[dict]) -> tuple[bytes, int]:
             for marco in marcos:
                 escritura.writeframes(marco)
             duracion = round(escritura.getnframes() / parametros.framerate)
-        # MP3 mono a 64 kbps: ~0,5 MB por minuto, suficiente para voz.
-        subprocess.run([LAME, "--quiet", "-m", "m", "-b", "64", entrada_wav, salida_mp3],
-                       check=True, timeout=300, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        with open(salida_mp3, "rb") as archivo:
-            return archivo.read(), duracion
+        return codificar_mp3(entrada_wav, salida_mp3), duracion
+    finally:
+        shutil.rmtree(carpeta, ignore_errors=True)
+
+
+def codificar_mp3(entrada_wav: str, salida_mp3: str) -> bytes:
+    # MP3 mono a 64 kbps: ~0,5 MB por minuto, suficiente para voz.
+    subprocess.run([LAME, "--quiet", "-m", "m", "-b", "64", entrada_wav, salida_mp3],
+                   check=True, timeout=300, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    with open(salida_mp3, "rb") as archivo:
+        return archivo.read()
+
+
+def wav_a_mp3(audio: bytes) -> tuple[bytes, int]:
+    """Pasa a MP3 un WAV ya hecho (el pódcast con las voces de Gemini)."""
+    with wave.open(io.BytesIO(audio)) as entrada:
+        duracion = round(entrada.getnframes() / entrada.getframerate())
+    carpeta = tempfile.mkdtemp()
+    try:
+        entrada_wav = os.path.join(carpeta, "podcast.wav")
+        with open(entrada_wav, "wb") as archivo:
+            archivo.write(audio)
+        return codificar_mp3(entrada_wav, os.path.join(carpeta, "podcast.mp3")), duracion
     finally:
         shutil.rmtree(carpeta, ignore_errors=True)
 
@@ -328,18 +347,26 @@ class Manejador(BaseHTTPRequestHandler):
                 if lineas is None:
                     self.json(400, {"error": "guion_no_valido"})
                     return
-                audio, duracion = generar_podcast(lineas)
-                self.send_response(200)
-                self.send_header("Content-Type", "audio/mpeg")
-                self.send_header("Content-Length", str(len(audio)))
-                self.send_header("X-Duracion", str(duracion))
-                self.end_headers()
-                self.wfile.write(audio)
+                self.mp3(*generar_podcast(lineas))
+            elif self.path == "/mp3":
+                audio = self.leer_cuerpo(MAX_WAV_PODCAST)
+                if audio is None or not es_wav(audio):
+                    self.json(400, {"error": "audio_no_valido"})
+                    return
+                self.mp3(*wav_a_mp3(audio))
             else:
                 self.json(404, {"error": "no_encontrado"})
         except Exception as error:  # nunca se registra el contenido
             print(f"Voz: error interno ({type(error).__name__})", flush=True)
             self.json(500, {"error": "error_interno"})
+
+    def mp3(self, audio: bytes, duracion: int) -> None:
+        self.send_response(200)
+        self.send_header("Content-Type", "audio/mpeg")
+        self.send_header("Content-Length", str(len(audio)))
+        self.send_header("X-Duracion", str(duracion))
+        self.end_headers()
+        self.wfile.write(audio)
 
 
 if __name__ == "__main__":

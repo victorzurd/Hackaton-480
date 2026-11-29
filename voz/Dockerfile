@@ -28,6 +28,8 @@ RUN apt-get update \
 ARG PIPER=2023.11.14-2
 # Voz en castellano. Otras: es_ES-sharvard-medium, es_ES-carlfm-x_low…
 ARG VOZ_PIPER=es_ES-davefx-medium
+# Voz de los pódcast: un modelo con dos hablantes (0 hombre, 1 mujer).
+ARG VOZ_PODCAST=es_ES-sharvard-medium
 # Modelo de transcripción. Más preciso y pesado: small-q5_1 (~190 MB).
 ARG MODELO_WHISPER=base-q5_1
 RUN curl -fsSL "https://github.com/rhasspy/piper/releases/download/${PIPER}/piper_linux_x86_64.tar.gz" | tar xz -C /opt
@@ -36,11 +38,19 @@ RUN mkdir /modelos \
  && base="https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/${1%%_*}/$1/$2/$3/${VOZ_PIPER}" \
  && curl -fsSLo /modelos/voz.onnx "${base}.onnx" \
  && curl -fsSLo /modelos/voz.onnx.json "${base}.onnx.json" \
+ && set -- $(echo "${VOZ_PODCAST}" | tr '-' ' ') \
+ && base="https://huggingface.co/rhasspy/piper-voices/resolve/v1.0.0/${1%%_*}/$1/$2/$3/${VOZ_PODCAST}" \
+ && curl -fsSLo /modelos/podcast.onnx "${base}.onnx" \
+ && curl -fsSLo /modelos/podcast.onnx.json "${base}.onnx.json" \
  && curl -fsSLo /modelos/whisper.bin "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-${MODELO_WHISPER}.bin"
 
 # --- 3. Imagen final ---
 FROM python:3.11-slim
 ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+# lame: pasa los pódcast a MP3 (pequeño, sin ffmpeg).
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends lame \
+ && rm -rf /var/lib/apt/lists/*
 COPY --from=whisper /src/build/bin/whisper-server /usr/local/bin/whisper-server
 COPY --from=modelos /opt/piper /opt/piper
 COPY --from=modelos /modelos /modelos

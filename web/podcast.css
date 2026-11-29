@@ -1,0 +1,129 @@
+/* «Escúchalo como pódcast» en la lección (lo crea web/podcast.ts). Usa las variables de styles.css. */
+
+.lesson-podcast {
+  margin: 20px 0;
+  padding: 18px;
+  background: var(--brand-paper);
+  border: 1px solid var(--border-subtle);
+  border-radius: 20px;
+}
+
+.lesson-podcast__header {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+
+.lesson-podcast__icon {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  place-items: center;
+  color: #10271c;
+  background: var(--brand-green);
+  border-radius: 14px;
+}
+
+.lesson-podcast__icon svg {
+  width: 26px;
+  height: 26px;
+  fill: currentcolor;
+}
+
+.lesson-podcast h2 {
+  margin: 0;
+  font-size: 18px;
+  line-height: 1.25;
+}
+
+.lesson-podcast__subtitle {
+  margin: 4px 0 0;
+  color: var(--text-secondary);
+  font-size: 15px;
+}
+
+.lesson-podcast__body {
+  margin-top: 14px;
+}
+
+.lesson-podcast__body .button {
+  min-height: 46px;
+}
+
+.lesson-podcast__name {
+  margin: 0 0 10px;
+  font-weight: 700;
+}
+
+.lesson-podcast__duration {
+  color: var(--text-secondary);
+  font-weight: 400;
+  font-size: 14px;
+}
+
+.lesson-podcast__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.lesson-podcast__audio {
+  width: 100%;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+
+.lesson-podcast__speed {
+  min-height: 40px;
+  padding: 6px 14px;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14px;
+  cursor: pointer;
+  background: var(--surface-tint);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+}
+
+.lesson-podcast__progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.lesson-podcast__spinner {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border: 3px solid var(--surface-tint);
+  border-top-color: var(--state-success);
+  border-radius: 999px;
+  animation: lesson-podcast-giro 0.9s linear infinite;
+}
+
+@keyframes lesson-podcast-giro {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.lesson-podcast__error {
+  margin: 0 0 10px;
+  color: var(--state-error);
+}
+
+.lesson-podcast__note {
+  margin: 12px 0 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lesson-podcast__spinner {
+    animation: none;
+  }
+}

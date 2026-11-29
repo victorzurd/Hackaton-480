@@ -13,7 +13,7 @@ import {
   type OpcionesCliente,
 } from "./cliente";
 
-export type { MensajeGemini } from "./cliente";
+export type { MensajeGemini, OpcionesCliente } from "./cliente";
 
 // Límites de longitud para la protección de datos (en caracteres).
 export const LIMITES = {

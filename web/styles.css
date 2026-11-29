@@ -937,12 +937,28 @@ a.itinerary-lesson__title:hover { text-decoration: underline; text-underline-off
 .assessment-heading h3, .assessment-complete h3 { margin: 0; font-size: clamp(28px, 5vw, 38px); letter-spacing: -0.05em; line-height: 1.12; }
 .assessment-course-title { margin: 10px 0 0; font-size: 18px; font-weight: 650; }
 .assessment-intro { max-width: 620px; margin: 10px 0 0; color: var(--text-secondary); font-size: 15px; }
+.assessment-host { display: flex; align-items: center; flex-direction: column; gap: 17px; margin: 26px 0 18px; text-align: center; }
+.assessment-host__presence { display: grid; justify-items: center; gap: 7px; }
+.assessment-host__mascot { display: grid; width: 184px; height: 184px; place-items: center; border: 1px solid #d7e7d1; border-radius: 50%; background: radial-gradient(circle at 50% 42%, #fff 0 34%, #e2f3df 70%); }
+.assessment-host__face { width: 150px; height: 150px; filter: drop-shadow(0 14px 24px rgb(16 39 28 / 16%)); }
+.assessment-host__state { margin: 0; color: var(--text-secondary); font-size: 14px; font-weight: 650; }
+.assessment-host__bubble { position: relative; width: min(100%, 620px); min-width: 0; padding: 17px 20px; border: 1px solid #d8e6d4; border-radius: 22px 22px 22px 6px; background: #edf5e9; text-align: left; }
+.assessment-host__name { margin: 0 0 3px; color: #347044; font-size: 11px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; }
+.assessment-host__message { margin: 0; color: #27372b; font-size: clamp(17px, 2.5vw, 21px); font-weight: 600; line-height: 1.5; }
+.assessment-host__speak { display: inline-flex; min-height: 42px; align-items: center; gap: 8px; margin-top: 12px; padding: 6px 12px; border: 1px solid #c8ddc3; border-radius: 10px; color: #285d3b; background: #fff; font-size: 13px; font-weight: 700; }
+.assessment-host__speak:hover { border-color: #8db998; background: #f8fcf6; }
+.assessment-host__speak:focus-visible { outline: 3px solid rgb(32 229 138 / 32%); outline-offset: 2px; }
+.assessment-host__speak svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.assessment-host--result { max-width: 590px; margin: 22px auto; text-align: left; }
+.assessment-host--result .assessment-host__mascot { width: 82px; height: 82px; }
+.assessment-host--result .assessment-host__face { width: 64px; height: 64px; }
 .assessment-progress-copy { display: flex; justify-content: space-between; gap: 16px; margin: 8px 0; color: var(--text-secondary); font-size: 13px; font-weight: 650; }
 .assessment-progress-track { height: 7px; overflow: hidden; border-radius: 8px; background: #e6ebe6; }
 .assessment-progress-track span { display: block; width: 0; height: 100%; border-radius: inherit; background: var(--brand-green); transition: width 160ms ease; }
-.assessment-question { margin-top: 24px; }
-.assessment-question__card { padding: 22px; border: 1px solid var(--border-subtle); border-radius: 14px; background: white; }
-.assessment-question__context { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.assessment-question { margin-top: 0; }
+.assessment-question__card { padding: 0; border: 0; border-radius: 0; background: transparent; }
+.assessment-question__context { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-bottom: 12px; }
+.assessment-question__context span { padding: 3px 9px; border: 1px solid #dce8d9; border-radius: 999px; background: white; }
 .assessment-question__context span { color: #526a4e; font-size: 12px; font-weight: 700; }
 .assessment-question__context span + span::before { margin-right: 8px; color: #9aa49c; content: "·"; }
 .assessment-question__eyebrow { margin: 0 0 8px; color: #526a4e; font-size: 11px; font-weight: 750; letter-spacing: 0.1em; }
@@ -954,8 +970,13 @@ a.itinerary-lesson__title:hover { text-decoration: underline; text-underline-off
 .assessment-response { display: block; width: 100%; min-height: 124px; padding: 13px 14px; border: 1px solid #cbd7c7; border-radius: 11px; outline: none; color: var(--text-primary); background: white; font: inherit; line-height: 1.5; resize: vertical; }
 .assessment-response:focus-visible { border-color: #266244; box-shadow: 0 0 0 3px rgb(0 220 203 / 25%); }
 .assessment-response::placeholder { color: #7c8580; }
-.assessment-response__actions { display: flex; align-items: center; gap: 14px; margin-top: 12px; }
-.assessment-voice-button { width: min(100%, 420px); min-height: 56px; flex: 0 0 auto; }
+.assessment-response__actions { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 12px; margin: 20px 0 0; }
+.assessment-voice-button { display: inline-flex; width: auto; min-width: 260px; min-height: 64px; flex: 0 1 auto; justify-content: center; border-radius: 999px; box-shadow: 0 8px 22px rgb(0 70 38 / 14%); }
+.assessment-write-toggle { min-height: 48px; padding: 8px 13px; border: 0; border-radius: 999px; color: #285d3b; background: transparent; font-size: 14px; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.assessment-write-toggle:hover { background: #edf5e9; }
+.assessment-response__label { margin-top: 18px; }
+.assessment-response { margin-top: 8px; }
+.assessment-response__actions + .assessment-voice-help { display: block; max-width: 540px; margin: 10px auto 0; text-align: center; }
 .assessment-voice-button svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }
 .assessment-voice-help { margin: 0; color: var(--text-secondary); font-size: 12px; line-height: 1.4; }
 .assessment-response__divider { display: flex; align-items: center; gap: 12px; margin: 18px 0 14px; color: var(--text-secondary); font-size: 12px; }
@@ -1354,10 +1375,15 @@ a.itinerary-lesson__title:hover { text-decoration: underline; text-underline-off
   .itinerary-lesson__marker { left: -32px; }
   .itinerary-lesson.is-complete .itinerary-lesson__marker { left: -34px; }
   .assessment-view { padding-top: 10px; }
+  .assessment-host { gap: 14px; margin: 20px 0 16px; }
+  .assessment-host__mascot { width: 154px; height: 154px; }
+  .assessment-host__face { width: 124px; height: 124px; }
+  .assessment-host__bubble { padding: 14px 15px; }
+  .assessment-host__message { font-size: 17px; }
   .assessment-question__card { padding: 17px 14px; }
   .assessment-stimulus { padding: 12px; font-size: 12px; }
   .assessment-response__actions { align-items: flex-start; flex-direction: column; gap: 8px; }
-  .assessment-voice-button { width: 100%; min-height: 58px; }
+  .assessment-voice-button { width: 100%; min-width: 0; min-height: 58px; }
   .assessment-response__divider { gap: 9px; margin: 16px 0 12px; font-size: 11px; }
   .assessment-response { min-height: 112px; font-size: 16px; }
   .assessment-actions .button { min-width: 0; flex: 1 1 0; }

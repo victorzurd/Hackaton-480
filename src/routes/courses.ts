@@ -838,6 +838,38 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
                          fecha_actualizacion = CURRENT_TIMESTAMP`,
           [response.locals.alumnoId, decision.contenidosDominados],
         );
+
+        // Dominar un vídeo en el diagnóstico inicial también completa su test intermedio.
+        // Cerramos intentos abiertos y creamos un intento completado si aún no existía uno.
+        await client.query(
+          `UPDATE academy.intentos_evaluacion intento
+           SET estado = 'completado', fecha_fin = COALESCE(intento.fecha_fin, CURRENT_TIMESTAMP)
+           FROM academy.evaluaciones evaluacion
+           WHERE intento.evaluacion_id = evaluacion.id
+             AND intento.alumno_id = $1 AND intento.estado = 'en_curso'
+             AND evaluacion.tipo = 'intermedia'
+             AND evaluacion.contenido_id = ANY($2::bigint[])`,
+          [response.locals.alumnoId, decision.contenidosDominados],
+        );
+        await client.query(
+          `INSERT INTO academy.intentos_evaluacion
+             (alumno_id, evaluacion_id, numero_intento, estado, fecha_fin)
+           SELECT $1, evaluacion.id,
+                  COALESCE(MAX(intento.numero_intento), 0) + 1,
+                  'completado', CURRENT_TIMESTAMP
+           FROM academy.evaluaciones evaluacion
+           LEFT JOIN academy.intentos_evaluacion intento
+             ON intento.evaluacion_id = evaluacion.id AND intento.alumno_id = $1
+           WHERE evaluacion.tipo = 'intermedia'
+             AND evaluacion.contenido_id = ANY($2::bigint[])
+           GROUP BY evaluacion.id
+           HAVING NOT EXISTS (
+             SELECT 1 FROM academy.intentos_evaluacion terminado
+             WHERE terminado.alumno_id = $1 AND terminado.evaluacion_id = evaluacion.id
+               AND terminado.estado = 'completado'
+           )`,
+          [response.locals.alumnoId, decision.contenidosDominados],
+        );
         await client.query(
           `UPDATE academy.itinerarios itinerario
            SET orden_personalizado = modulos.posicion::integer,

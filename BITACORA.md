@@ -244,3 +244,8 @@ No se registran incidencias durante esta fase.
 - Corregida la consulta SQL de guardado para asociar cada respuesta con `ep.pregunta_id`, alias realmente unido en la consulta. Esto elimina el error PostgreSQL `missing FROM-clause entry for table pregunta`.
 - Se reconstruyó y levantó la aplicación para aplicar la corrección. Tras recargar, la página ya no conserva el mensaje rojo del fallo anterior.
 - `npm run build` y `git diff --check` completados correctamente. La pulsación manual de guardar no pudo confirmarse desde la automatización de Chrome; queda pendiente validación final del clic/guardado desde la interfaz.
+
+### Tutor IA en el examen inicial
+- El análisis de respuestas iniciales se conecta a `consultarIAJson` de la pasarela documentada en `docs/IA`; el contexto se filtra antes de enviarlo, la salida se protege y el servidor valida los tokens antes de aplicar el itinerario.
+- La mascota del Tutor IA acompaña cada pregunta, ofrece leerla en voz alta y refleja los estados de escucha y análisis. Se mantiene la respuesta escrita y por dictado.
+- Compilación correcta, 342 pruebas superadas y comprobados los recursos del examen en la API local.

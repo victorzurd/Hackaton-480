@@ -38,6 +38,12 @@ if (resultado.ok) resultado.datos.correcta;
 
 Solo comprueba que sea JSON válido: valida tú su contenido.
 
+## Diagnóstico del examen inicial
+
+La evaluación de las respuestas abiertas usa `consultarIAJson` desde `src/ia/itinerario/evaluar-inicial.ts`. Las respuestas, preguntas y referencias se envían como contexto no confiable; la pasarela filtra datos personales antes de enviarlo y filtra también cada texto de la respuesta antes de que el servidor la valide. El itinerario solo se aplica después de validar que Gemini devolvió todos los tokens esperados, sin duplicados ni identificadores inventados.
+
+Las preguntas siguen siendo contenido pedagógico preparado para el curso. La IA analiza las respuestas para identificar conceptos comprendidos, contenidos dominados y el orden recomendado de módulos.
+
 ## Errores
 
 | `motivo` | Cuándo |

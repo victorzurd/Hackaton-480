@@ -1,3 +1,5 @@
+import { cambiarEstado, crearMascota, type EstadoMascota } from "./mascota.js";
+
 type AuthResponse = {
   usuario: {
     nombreCompleto: string;
@@ -84,6 +86,7 @@ const byId = <T extends HTMLElement>(id: string): T => {
     "mode-login", "mode-register", "login-submit", "back-to-step-one",
     "register-submit", "logout-button", "itinerary-back", "assessment-exit",
     "assessment-view-itinerary", "assessment-retry", "assessment-previous", "assessment-next",
+    "assessment-read-question", "assessment-write-toggle",
   ]);
   const tag = formIds.has(id) ? "form" : inputIds.has(id) ? "input" : buttonIds.has(id) ? "button" : "div";
   const placeholder = document.createElement(tag);
@@ -154,6 +157,46 @@ const assessmentMasteredList = byId<HTMLUListElement>("assessment-mastered-list"
 const assessmentExit = byId<HTMLButtonElement>("assessment-exit");
 const assessmentViewItinerary = byId<HTMLButtonElement>("assessment-view-itinerary");
 const assessmentRetry = byId<HTMLButtonElement>("assessment-retry");
+const assessmentHostMascot = byId<HTMLElement>("assessment-host-mascot");
+const assessmentHostMessage = byId<HTMLElement>("assessment-host-message");
+const assessmentHostState = byId<HTMLElement>("assessment-host-state");
+const assessmentReadQuestion = byId<HTMLButtonElement>("assessment-read-question");
+const assessmentCompleteMascot = byId<HTMLElement>("assessment-complete-mascot");
+const assessmentCompleteMessage = byId<HTMLElement>("assessment-complete-message");
+const assessmentMascotFace = crearMascota("assessment-host__face");
+const assessmentCompleteMascotFace = crearMascota("assessment-host__face");
+assessmentHostMascot.append(assessmentMascotFace);
+assessmentCompleteMascot.append(assessmentCompleteMascotFace);
+assessmentReadQuestion.hidden = !window.speechSynthesis;
+
+function setAssessmentMascotState(state: EstadoMascota): void {
+  cambiarEstado(assessmentMascotFace, state);
+  cambiarEstado(assessmentCompleteMascotFace, state);
+  assessmentHostState.textContent = ({
+    reposo: "Te escucho cuando quieras responder",
+    escuchando: "Te estoy escuchando…",
+    pensando: "Estoy preparando tu recorrido…",
+    hablando: "Te estoy haciendo la pregunta…",
+  } satisfies Record<EstadoMascota, string>)[state];
+}
+
+function readAssessmentQuestion(): void {
+  const question = activeAssessment?.preguntas[activeAssessmentQuestionIndex];
+  if (!question || !window.speechSynthesis) return;
+  window.speechSynthesis.cancel();
+  const speech = new SpeechSynthesisUtterance(
+    `${question.contenidoTitulo}. ${question.estimulo?.codigo ? "Observa el ejemplo. " : ""}${question.enunciado}`,
+  );
+  speech.lang = "es-ES";
+  const spanishVoice = window.speechSynthesis.getVoices().find((voice) => voice.lang.toLowerCase().startsWith("es"));
+  if (spanishVoice) speech.voice = spanishVoice;
+  speech.onstart = () => setAssessmentMascotState("hablando");
+  speech.onend = () => setAssessmentMascotState("reposo");
+  speech.onerror = () => setAssessmentMascotState("reposo");
+  window.speechSynthesis.speak(speech);
+}
+
+assessmentReadQuestion.addEventListener("click", readAssessmentQuestion);
 
 let accessToken: string | null = null;
 let activeCourseTab: CourseTab = "available";
@@ -466,11 +509,16 @@ function renderAssessmentQuestion(): void {
   assessmentQuestion.replaceChildren();
   assessmentMessage.textContent = "";
   assessmentMessage.setAttribute("role", "status");
+  window.speechSynthesis?.cancel();
+  setAssessmentMascotState("reposo");
+  assessmentHostMessage.textContent = question.enunciado;
+  assessmentReadQuestion.disabled = false;
   assessmentRetry.hidden = true;
 
   if (activeVoiceRecognition) {
     activeVoiceRecognition.stop();
     activeVoiceRecognition = null;
+    setAssessmentMascotState("reposo");
   }
   const card = document.createElement("article");
   card.className = "assessment-question__card";
@@ -483,10 +531,11 @@ function renderAssessmentQuestion(): void {
   context.append(moduleLabel, contentLabel);
   const promptLabel = document.createElement("p");
   promptLabel.className = "assessment-question__eyebrow";
-  promptLabel.textContent = question.estimulo?.codigo ? "OBSERVA EL EJEMPLO" : "PREGUNTA ABIERTA";
-  card.append(context, promptLabel);
+  promptLabel.textContent = question.estimulo?.codigo ? "EJEMPLO PARA CONVERSAR" : "RESPONDE CON TUS PALABRAS";
+  card.append(context);
 
   if (question.estimulo?.codigo) {
+    card.append(promptLabel);
     const code = document.createElement("pre");
     code.className = "assessment-stimulus";
     const codeText = document.createElement("code");
@@ -501,14 +550,10 @@ function renderAssessmentQuestion(): void {
     }
   }
 
-  const prompt = document.createElement("h4");
-  prompt.className = "assessment-question__prompt";
-  prompt.textContent = question.enunciado;
-  card.append(prompt);
   const responseLabel = document.createElement("label");
   responseLabel.className = "assessment-response__label";
   responseLabel.htmlFor = `assessment-answer-${question.id}`;
-  responseLabel.textContent = "O, si prefieres, escríbelo con tus palabras";
+  responseLabel.textContent = "Tu respuesta escrita";
   const textarea = document.createElement("textarea");
   textarea.id = responseLabel.htmlFor;
   textarea.className = "assessment-response";
@@ -518,6 +563,8 @@ function renderAssessmentQuestion(): void {
   textarea.enterKeyHint = "done";
   textarea.placeholder = "Explica lo que sabes. No hace falta que uses palabras técnicas.";
   textarea.value = question.respuesta ?? "";
+  textarea.hidden = true;
+  responseLabel.hidden = true;
   textarea.setAttribute("aria-describedby", "assessment-voice-help");
   textarea.addEventListener("input", () => {
     question.respuesta = textarea.value;
@@ -549,31 +596,46 @@ function renderAssessmentQuestion(): void {
   };
   const hasBrowserDictation = Boolean(speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition) && window.isSecureContext;
   if (!hasBrowserDictation) {
-    voiceButtonText.textContent = "Dictar con el teclado";
+    voiceButtonText.textContent = "Responder con el teclado";
     voiceHelp.textContent = window.isSecureContext
       ? "El dictado integrado no está disponible en este navegador. En el móvil, toca el micrófono del teclado para dictar en el campo de respuesta."
       : "En el móvil, toca este botón y después el micrófono del teclado. Así puedes dictar aunque abras el curso por la red local sin HTTPS.";
   }
-  const divider = document.createElement("p");
-  divider.className = "assessment-response__divider";
-  divider.textContent = "También puedes responder por escrito";
+  const writeToggle = document.createElement("button");
+  writeToggle.type = "button";
+  writeToggle.id = "assessment-write-toggle";
+  writeToggle.className = "assessment-write-toggle";
+  writeToggle.textContent = "Prefiero escribir";
+  writeToggle.setAttribute("aria-controls", textarea.id);
+  writeToggle.setAttribute("aria-expanded", "false");
+  const setWrittenMode = (visible: boolean): void => {
+    textarea.hidden = !visible;
+    responseLabel.hidden = !visible;
+    writeToggle.textContent = visible ? "Ocultar escritura" : "Prefiero escribir";
+    writeToggle.setAttribute("aria-expanded", String(visible));
+    if (visible) textarea.focus();
+    else writeToggle.focus();
+  };
+  writeToggle.addEventListener("click", () => setWrittenMode(textarea.hidden));
   voiceButton.addEventListener("click", () => {
     if (hasBrowserDictation) {
-      startAssessmentVoiceResponse(question, textarea, voiceButton);
+      startAssessmentVoiceResponse(question, textarea, voiceButton, () => setWrittenMode(true));
       return;
     }
+    setWrittenMode(true);
     textarea.focus();
-    assessmentMessage.textContent = "Campo de respuesta abierto. Toca el micrófono del teclado del móvil para dictar y revisa el texto antes de continuar.";
+    assessmentHostState.textContent = "Campo de respuesta abierto";
+    assessmentMessage.textContent = "Puedes escribir o dictar con el micrófono del teclado.";
     assessmentMessage.setAttribute("role", "status");
   });
-  responseActions.append(voiceButton, voiceHelp);
-  card.append(responseActions, divider, responseLabel, textarea);
+  responseActions.append(voiceButton, writeToggle);
+  card.append(responseActions, voiceHelp, responseLabel, textarea);
   assessmentQuestion.append(card);
   assessmentPrevious.disabled = activeAssessmentQuestionIndex === 0;
   assessmentNext.disabled = false;
   assessmentNext.removeAttribute("aria-busy");
   assessmentNext.textContent = current === total ? "Preparar mi itinerario" : "Siguiente";
-  window.setTimeout(() => voiceButton.focus(), 0);
+  window.setTimeout(() => assessmentReadQuestion.focus(), 0);
 }
 
 function scheduleAssessmentAnswerSave(question: InitialAssessmentQuestion): void {
@@ -646,10 +708,12 @@ function startAssessmentVoiceResponse(
   question: InitialAssessmentQuestion,
   textarea: HTMLTextAreaElement,
   button: HTMLButtonElement,
+  openWrittenMode: () => void,
 ): void {
   if (activeVoiceRecognition) {
     activeVoiceRecognition.stop();
     activeVoiceRecognition = null;
+    setAssessmentMascotState("reposo");
     setAssessmentVoiceButtonLabel(button, "Responder hablando");
     assessmentMessage.textContent = "Dictado detenido. Revisa la respuesta o continúa por escrito.";
     assessmentMessage.setAttribute("role", "status");
@@ -661,17 +725,20 @@ function startAssessmentVoiceResponse(
   };
   const Recognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
   if (!Recognition) {
+    openWrittenMode();
     assessmentMessage.textContent = "El dictado no está disponible en este navegador. Puedes responder por escrito.";
     assessmentMessage.setAttribute("role", "status");
     return;
   }
   if (!window.isSecureContext) {
+    openWrittenMode();
     assessmentMessage.textContent = "Para usar el micrófono, abre el curso desde una conexión segura (HTTPS) o desde localhost. También puedes responder por escrito.";
     assessmentMessage.setAttribute("role", "alert");
     return;
   }
 
   const recognition = new Recognition();
+  setAssessmentMascotState("escuchando");
   recognition.lang = "es-ES";
   // Una sola intervención mejora la compatibilidad con navegadores móviles.
   recognition.continuous = false;
@@ -695,12 +762,14 @@ function startAssessmentVoiceResponse(
     question.respuesta = textarea.value;
     question.canal = "voz";
     scheduleAssessmentAnswerSave(question);
+    assessmentHostState.textContent = "Respuesta recibida; revísala antes de continuar";
     assessmentMessage.textContent = "Respuesta transcrita. Revísala antes de continuar.";
     assessmentMessage.setAttribute("role", "status");
   };
   recognition.onerror = (event) => {
     recognitionError = true;
     activeVoiceRecognition = null;
+    setAssessmentMascotState("reposo");
     setAssessmentVoiceButtonLabel(button, "Responder hablando");
     const messages: Record<string, string> = {
       "not-allowed": "El navegador no ha permitido usar el micrófono. Permite el acceso al micrófono para este sitio y vuelve a intentarlo.",
@@ -721,6 +790,7 @@ function startAssessmentVoiceResponse(
   };
   recognition.onend = () => {
     if (activeVoiceRecognition === recognition) activeVoiceRecognition = null;
+    setAssessmentMascotState("reposo");
     setAssessmentVoiceButtonLabel(button, "Responder hablando");
     if (!transcriptReceived && !recognitionError) {
       assessmentMessage.textContent = "No se ha recibido ninguna respuesta de voz. Inténtalo de nuevo o responde por escrito.";
@@ -741,6 +811,9 @@ function startAssessmentVoiceResponse(
 }
 
 async function openInitialAssessment(course: Course): Promise<void> {
+  window.speechSynthesis?.cancel();
+  setAssessmentMascotState("pensando");
+  assessmentHostMessage.textContent = "Estoy preparando las preguntas de este curso. Enseguida empezamos.";
   if (!accessToken) return;
   activeAssessmentCourse = course;
   activeAssessment = null;
@@ -776,9 +849,12 @@ async function openInitialAssessment(course: Course): Promise<void> {
     activeAssessment = result;
     activeAssessmentQuestionIndex = 0;
     assessmentMessage.textContent = "";
+    assessmentHostMessage.textContent = "¡Ya tengo tus preguntas! Iremos paso a paso; tus respuestas me ayudarán a encontrar el mejor punto de partida.";
     assessmentNext.disabled = false;
     renderAssessmentQuestion();
   } catch (error) {
+    setAssessmentMascotState("reposo");
+    assessmentHostMessage.textContent = "No he podido cargar las preguntas. Puedes intentarlo de nuevo en un momento.";
     assessmentMessage.textContent = error instanceof Error ? error.message : "No se pudo cargar el examen inicial.";
     assessmentMessage.setAttribute("role", "alert");
     assessmentRetry.hidden = false;
@@ -821,6 +897,8 @@ async function advanceInitialAssessment(): Promise<void> {
 
   assessmentMessage.textContent = "Preparando tu itinerario…";
   assessmentMessage.setAttribute("role", "status");
+  assessmentHostMessage.textContent = "Gracias por contarme lo que sabes. Estoy preparando un recorrido que empiece por lo que más te ayudará.";
+  setAssessmentMascotState("pensando");
   assessmentNext.setAttribute("aria-busy", "true");
   assessmentNext.textContent = "Preparando…";
   try {
@@ -842,7 +920,7 @@ async function advanceInitialAssessment(): Promise<void> {
     if (!response.ok) throw new Error(result.error ?? "No se pudo finalizar el examen.");
     activeAssessmentCourse.evaluacionInicialCompletada = true;
     const mastered = result.contenidosDominados ?? [];
-    assessmentResultCopy.textContent = "Gemini ha analizado tus respuestas. El diagnóstico no es una nota y puedes consultar cualquier contenido aunque aparezca como completado.";
+    assessmentResultCopy.textContent = "Tu tutor IA ha analizado tus respuestas. El diagnóstico no es una nota y puedes consultar cualquier contenido aunque aparezca como completado.";
     assessmentOrderCopy.textContent = result.modulosOrdenados?.length
       ? `Empezarás por «${result.modulosOrdenados[0].titulo}», donde podrás reforzar más conceptos.`
       : "Tu recorrido ya está ordenado para ti.";
@@ -855,8 +933,12 @@ async function advanceInitialAssessment(): Promise<void> {
     }
     assessmentActive.hidden = true;
     assessmentComplete.hidden = false;
+    assessmentCompleteMessage.textContent = "¡Listo! Ya he analizado tus respuestas y he preparado tu recorrido.";
+    setAssessmentMascotState("reposo");
     assessmentViewItinerary.focus();
   } catch (error) {
+    setAssessmentMascotState("reposo");
+    assessmentHostMessage.textContent = "Tus respuestas están guardadas. No he podido preparar el recorrido todavía; puedes volver a intentarlo.";
     assessmentMessage.textContent = error instanceof Error ? error.message : "No se pudo finalizar el examen.";
     assessmentMessage.setAttribute("role", "alert");
     assessmentNext.disabled = false;
@@ -867,6 +949,7 @@ async function advanceInitialAssessment(): Promise<void> {
 }
 
 async function closeAssessment(): Promise<void> {
+  window.speechSynthesis?.cancel();
   if (activeAssessment && activeAssessmentCourse) {
     const question = activeAssessment.preguntas[activeAssessmentQuestionIndex];
     if (assessmentSaveTimer !== undefined) window.clearTimeout(assessmentSaveTimer);

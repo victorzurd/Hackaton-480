@@ -10,6 +10,7 @@
  * si no está, la del navegador. El nombre del alumno solo se usa aquí, en pantalla:
  * nunca se envía a la IA.
  */
+import { buscarCitas, elegirVideo, minutosParaLeer, type VideoCurso } from "./citas-video.js";
 import { cambiarEstado, crearMascota, type EstadoMascota } from "./mascota.js";
 import { Locutor, dividirEnFrases, grabarFrase, type Grabacion } from "./voz-local.js";
 
@@ -105,6 +106,8 @@ let token: string | null = null;
 let sesionId: string | null = null;
 let nombre = ""; // nombre de pila del alumno, solo para la pantalla
 let modulo = "";
+let cursoSesion: string | null = null; // curso de la sesión (aunque la página no lo diga)
+let videos: VideoCurso[] = []; // vídeos del curso, para los enlaces «minuto 37:00»
 let enviando = false;
 // Modo conversación
 let enLlamada = false;
@@ -165,7 +168,27 @@ function actualizarBotones(): void {
 }
 
 // Texto seguro con formato mínimo: bloques ```código```, `código` y saltos de línea.
-function pintarTexto(contenedor: HTMLElement, texto: string): void {
+// Añade texto convirtiendo «minuto 37:00» en un botón que pone el vídeo en ese punto.
+function anadirConCitas(destino: HTMLElement, texto: string): void {
+  let posicion = 0;
+  for (const cita of buscarCitas(texto)) {
+    const video = elegirVideo(videos, cita.video);
+    if (!video) continue;
+    destino.append(texto.slice(posicion, cita.inicio));
+    const enlace = document.createElement("button");
+    enlace.type = "button";
+    enlace.className = "tutor-cita";
+    enlace.dataset.contenido = video.contenidoId;
+    enlace.dataset.segundos = String(cita.segundos);
+    enlace.title = `Ver «${video.titulo}» en ese punto`;
+    enlace.textContent = cita.texto;
+    destino.append(enlace);
+    posicion = cita.inicio + cita.texto.length;
+  }
+  destino.append(texto.slice(posicion));
+}
+
+function pintarTexto(contenedor: HTMLElement, texto: string, conCitas = false): void {
   const partes = texto.split(/```(?:[\w-]+)?\n?([\s\S]*?)```/g);
   partes.forEach((parte, indice) => {
     if (indice % 2 === 1) {
@@ -187,7 +210,9 @@ function pintarTexto(contenedor: HTMLElement, texto: string): void {
         } else {
           trozo.split("\n").forEach((linea, i) => {
             if (i) p.append(document.createElement("br"));
-            p.append(linea.replace(/\*\*(.+?)\*\*/g, "$1"));
+            const limpia = linea.replace(/\*\*(.+?)\*\*/g, "$1");
+            if (conCitas) anadirConCitas(p, limpia);
+            else p.append(limpia);
           });
         }
       });
@@ -223,7 +248,7 @@ function anadirMensaje(emisor: Mensaje["emisor"] | "error", texto: string, opcio
   etiqueta.textContent = emisor === "alumno" ? "Tú: " : emisor === "error" ? "Aviso: " : "Tutor: ";
   burbuja.append(etiqueta);
   const visible = emisor === "asistente" ? personalizar(texto) : texto;
-  pintarTexto(burbuja, visible);
+  pintarTexto(burbuja, visible, emisor === "asistente");
   if (emisor === "asistente" && "speechSynthesis" in window) {
     const escuchar = document.createElement("button");
     escuchar.type = "button";
@@ -280,7 +305,7 @@ async function cargarNombre(): Promise<void> {
 }
 
 async function abrirSesion(): Promise<void> {
-  const { estado: codigo, datos } = await api<{ sesionId: string; modulo: string }>("/sesiones", {
+  const { estado: codigo, datos } = await api<{ sesionId: string; modulo: string; cursoId: string; videos?: VideoCurso[] }>("/sesiones", {
     ...(cursoId ? { cursoId } : {}),
     ...(contenidoId ? { contenidoId } : {}),
   });
@@ -289,6 +314,8 @@ async function abrirSesion(): Promise<void> {
     return;
   }
   sesionId = datos.sesionId;
+  cursoSesion = datos.cursoId;
+  videos = datos.videos ?? [];
   guardar(claveSesion(), sesionId);
   ponerModulo(datos.modulo);
   lista.replaceChildren();
@@ -303,12 +330,20 @@ async function iniciar(): Promise<void> {
   await cargarNombre();
   const guardada = leer(claveSesion());
   if (guardada) {
-    const { estado: codigo, datos } = await api<{ estado: string; modulo: string; mensajes: Mensaje[] }>(
+    const { estado: codigo, datos } = await api<{
+      estado: string;
+      modulo: string;
+      cursoId: string;
+      videos?: VideoCurso[];
+      mensajes: Mensaje[];
+    }>(
       `/sesiones/${encodeURIComponent(guardada)}/mensajes`,
     );
     if (codigo === 401) return;
     if (codigo === 200 && datos.estado === "activa") {
       sesionId = guardada;
+      cursoSesion = datos.cursoId;
+      videos = datos.videos ?? [];
       ponerModulo(datos.modulo);
       saludar();
       datos.mensajes.forEach((m) => anadirMensaje(m.emisor, m.mensaje));
@@ -372,7 +407,7 @@ async function enviar(texto: string, modo: "texto" | "voz", alTrozo?: (texto: st
           escrito += linea.trozo;
           escribiendo.classList.remove("tutor-message--pensando");
           burbujaProvisional.replaceChildren();
-          pintarTexto(burbujaProvisional, personalizar(escrito));
+          pintarTexto(burbujaProvisional, personalizar(escrito), true);
           cuerpo.scrollTo({ top: cuerpo.scrollHeight });
           alTrozo?.(personalizar(linea.trozo));
         } else if (linea.fin === true) {
@@ -441,10 +476,13 @@ let pendienteTrasAviso: (() => void) | null = null;
 function textoParaLeer(texto: string): string {
   return texto
     .replace(/```[\s\S]*?```/g, " Te dejo el código en el chat. ")
-    .replace(/[`*_#>]/g, "")
+    .replace(/[`*_#>«»]/g, "")
     .replace(/\s+/g, " ")
     .trim();
 }
+
+// «minuto 37:00» se lee «minuto 37».
+const textoParaLeerConMinutos = (texto: string) => minutosParaLeer(textoParaLeer(texto));
 
 const locutor = new Locutor(async (frase) => {
   const respuesta = await fetch("/api/tutor/voz/hablar", {
@@ -514,13 +552,13 @@ function hablarPorPartes(alTerminar?: () => void): VozPorPartes {
       pendiente += texto;
       const corte = pendiente.search(/[.!?;:]\s*$/) >= 0 ? pendiente.length : 0;
       if (corte) {
-        decir(dividirEnFrases(textoParaLeer(pendiente)));
+        decir(dividirEnFrases(textoParaLeerConMinutos(pendiente)));
         pendiente = "";
       }
     },
     terminar() {
       if (turno !== turnoHabla) return;
-      if (pendiente.trim()) decir(dividirEnFrases(textoParaLeer(pendiente)));
+      if (pendiente.trim()) decir(dividirEnFrases(textoParaLeerConMinutos(pendiente)));
       if (!frases.length) {
         alTerminar?.();
         return;
@@ -876,6 +914,30 @@ function pararVoz(): void {
 }
 panel.addEventListener("tutor-cerrar", pararVoz);
 window.addEventListener("pagehide", pararVoz);
+// Clic en «minuto 37:00»: si ese vídeo ya está en pantalla, salta a ese punto;
+// si no, abre su lección en ese minuto (y el tutor sigue abierto allí).
+const MOVIL = window.matchMedia("(max-width: 520px)");
+lista.addEventListener("click", (evento) => {
+  const cita = (evento.target as Element | null)?.closest<HTMLButtonElement>(".tutor-cita");
+  if (!cita) return;
+  const contenido = cita.dataset.contenido ?? "";
+  const segundos = Number(cita.dataset.segundos) || 0;
+  if (panel.dataset.pagina === "leccion" && contenido === contenidoId) {
+    document.dispatchEvent(new CustomEvent("tutor:ir-al-minuto", { detail: { segundos } }));
+    if (MOVIL.matches) panel.dispatchEvent(new Event("tutor-pedir-cierre")); // que se vea el vídeo
+    return;
+  }
+  const curso = cursoSesion ?? cursoId;
+  if (!curso) return;
+  // Si es el vídeo del módulo de esta conversación, se sigue con ella en la lección.
+  if (sesionId && videos.find((v) => v.contenidoId === contenido)?.actual) {
+    guardar(`480_tutor_sesion_${curso}_${contenido}`, sesionId);
+  }
+  guardar("480_tutor_abrir", "1");
+  const destino = new URLSearchParams({ curso, contenido, t: String(segundos) });
+  window.location.assign(`/leccion.html?${destino}`);
+});
+
 panel.addEventListener("tutor-abierto", () => {
   if (!entrada.disabled) entrada.focus();
 });

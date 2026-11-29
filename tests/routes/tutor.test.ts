@@ -18,6 +18,8 @@ type Estado = {
   falla?: string; // trozo de SQL que debe fallar
 };
 
+const VIDEO = { contenidoId: "34", titulo: "Bucles", modulo: "Bucles", actual: true };
+
 // Simula la BD reconociendo cada consulta por su SQL.
 function bdFalsa(estado: Estado) {
   const llamadas: Llamada[] = [];
@@ -27,7 +29,8 @@ function bdFalsa(estado: Estado) {
       if (estado.falla && sql.includes(estado.falla)) throw Object.assign(new Error("ana@gmail.com"), { code: "XX000" });
       const filas = (rows: unknown[]) => ({ rows, rowCount: rows.length });
       if (sql.includes("WHERE id = $1 AND activo = TRUE")) return filas([{ ok: 1 }]);
-      if (sql.includes("INSERT INTO academy.sesiones_tutoria")) return filas(estado.matriculado ? [{ id: "55", modulo: "Bucles", curso_id: "1" }] : []);
+      if (sql.includes('AS "contenidoId"')) return filas([VIDEO]);
+      if (sql.includes("INSERT INTO academy.sesiones_tutoria")) return filas(estado.matriculado ? [{ id: "55", modulo: "Bucles", curso_id: "1", modulo_id: "3" }] : []);
       if (sql.includes("FROM academy.sesiones_tutoria s")) return filas(estado.sesion ? [estado.sesion] : []);
       if (sql.includes("SELECT nombre, apellidos")) return filas([{ nombre: "Ana", apellidos: "García López" }]);
       if (sql.includes("INSERT INTO academy.mensajes_tutoria")) return filas([]);
@@ -98,8 +101,11 @@ describe("abrir sesión", () => {
     await arrancar(db, geminiFalso().opciones);
     assert.deepEqual(await pedir("/sesiones", { cursoId: "1", moduloId: "3" }), {
       estado: 201,
-      cuerpo: { sesionId: "55", modulo: "Bucles", cursoId: "1" },
+      cuerpo: { sesionId: "55", modulo: "Bucles", cursoId: "1", videos: [VIDEO] },
     });
+    // Los vídeos son los del curso de la sesión; «actual» marca el de su módulo.
+    const videos = llamadas.find(({ sql }) => sql.includes('AS "contenidoId"'));
+    assert.deepEqual(videos?.values, ["1", "3"]);
     const insert = llamadas.find(({ sql }) => sql.includes("INSERT INTO academy.sesiones_tutoria"));
     assert.deepEqual(insert?.values, [ALUMNO, "1", "3", null]);
   });
@@ -326,7 +332,7 @@ describe("historial y cierre", () => {
     await arrancar(db, geminiFalso().opciones);
     assert.deepEqual(await pedir("/sesiones/55/mensajes"), {
       estado: 200,
-      cuerpo: { estado: "activa", modulo: "Bucles", mensajes },
+      cuerpo: { estado: "activa", modulo: "Bucles", cursoId: "1", videos: [VIDEO], mensajes },
     });
   });
 

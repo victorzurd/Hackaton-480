@@ -33,6 +33,13 @@ Los datos salen de la BD y siempre del alumno de la sesión (`src/ia/rag/pantall
 - **Voz en castellano local** (Piper + whisper.cpp, contenedor `voz`): ver [voz-tutor.md](voz-tutor.md). El audio no sale de nuestro servidor.
 - Si el servicio de voz no está, se usa la del navegador (Chrome o Edge; en Firefox solo hay texto). Esa transcribe en servidores de terceros: la primera vez se avisa al alumno.
 
+**Enlaces al vídeo.** Cuando el tutor cita un minuto («minuto 37:00» o «minuto 12:00 del vídeo «Condicionales»»), el texto es un enlace:
+
+- Si ese vídeo ya está en pantalla (la lección), lo pone en ese punto y le da a reproducir.
+- Si no, abre su lección en ese minuto (`/leccion.html?curso=…&contenido=…&t=2220`) y la ventana del tutor sigue abierta con la misma conversación.
+- El tutor sabe qué vídeo es por su título. Sin título, es el del módulo de la conversación. La sesión trae la lista de vídeos del curso (`videos`) y el código está en `web/citas-video.ts`.
+- En voz, «minuto 37:00» se lee «minuto 37».
+
 ## API (`/api/tutor`, con sesión de alumno)
 
 | Método | Ruta | Cuerpo | Respuesta |

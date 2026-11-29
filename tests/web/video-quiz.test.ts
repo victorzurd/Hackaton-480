@@ -520,6 +520,35 @@ describe("controlador de reproducción del cuestionario", () => {
     assert.equal(paused.video.paused, true);
   });
 
+  test("reproducir con una pregunta abierta la deja pendiente para después y no bloquea el vídeo", () => {
+    const pospuestas: string[][] = [];
+    const video = new FakeVideo();
+    const controller = new VideoQuizPlaybackController(video, {
+      onActiveChange: () => {},
+      onPlaybackError: () => {},
+      onDeferredByPlay: (ids) => pospuestas.push(ids),
+    });
+    controller.setQuestions([question("q1", 5), question("q2", 6)]);
+    startPlayback(controller, video);
+    updateTime(controller, video, 7);
+    assert.equal(controller.activeQuestion?.questionId, "q1");
+    assert.equal(video.paused, true);
+
+    // El alumno pulsa reproducir sin responder.
+    startPlayback(controller, video);
+    assert.equal(video.paused, false);
+    assert.equal(controller.activeQuestion, null);
+    assert.deepEqual(controller.queuedAutomaticIds, []);
+    assert.deepEqual([...controller.deferredIds].sort(), ["q1", "q2"]);
+    assert.deepEqual(pospuestas, [["q1", "q2"]]);
+
+    // No vuelven a interrumpir solas, pero se pueden abrir desde el marcador.
+    updateTime(controller, video, 8);
+    assert.equal(controller.activeQuestion, null);
+    controller.openMarker("q1");
+    assert.equal(activeQuestionId(controller), "q1");
+  });
+
   test("al responder o saltar libera la pausa previa sin convertir el estado en deferred", () => {
     const playing = createController();
     playing.controller.setQuestions([question("answered", 5)]);

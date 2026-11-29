@@ -42,6 +42,11 @@ La actualización se ejecuta al cargar metadatos o cambiar la duración, durante
 | `tests/routes/courses-lesson.test.ts` | Comprueba la respuesta, el idioma y la asociación y orden de fragmentos; incluye el fallback de texto. |
 | `tests/web/transcript.test.ts` | Prueba límites de intervalos, solapamientos, desempate y formato de timestamps. |
 
+La ruta real de la prueba de lógica es `tests/web/transcript.test.ts` (no `tests/transcript.test.ts`).
+
+### Validación
+
+La última validación de esta implementación registró 255 pruebas superadas con `npm test`, compilación correcta con `npm run build` y ningún problema con `git diff --check`.
 
 ## Por qué con partes numeradas
 

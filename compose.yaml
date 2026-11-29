@@ -34,6 +34,11 @@ services:
       AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:-}
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      # Voces de los pódcast: Gemini TTS (o «piper» para usar solo la voz local).
+      GEMINI_TTS_MODEL: ${GEMINI_TTS_MODEL:-gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts}
+      PODCAST_VOCES: ${PODCAST_VOCES:-gemini}
+      PODCAST_VOZ_LUCIA: ${PODCAST_VOZ_LUCIA:-Leda}
+      PODCAST_VOZ_MARIO: ${PODCAST_VOZ_MARIO:-Puck}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
       VOZ_URL: http://voz:5000
     ports:
@@ -41,6 +46,8 @@ services:
     volumes:
       - ./media:/app/media:ro
       - ./DataBase/seeds:/app/DataBase/seeds:ro
+      # Pódcast generados con IA: se conservan entre reinicios.
+      - podcasts:/app/podcasts
     depends_on:
       db:
         condition: service_healthy
@@ -71,6 +78,7 @@ services:
 
 volumes:
   postgres_data:
+  podcasts:
   # Guarda autoridad certificadora en local
   caddy_data:
   caddy_config:

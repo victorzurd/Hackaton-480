@@ -38,8 +38,6 @@ FROM academy.evaluacion_preguntas ep
 JOIN academy.evaluaciones evaluacion ON evaluacion.id = ep.evaluacion_id AND evaluacion.tipo = 'intermedia'
 JOIN academy.preguntas objetivo ON objetivo.id = ep.pregunta_id
 JOIN academy.modulos modulo ON modulo.id = objetivo.modulo_id
-JOIN academy.cursos curso ON curso.id = modulo.curso_id
-  AND curso.titulo = 'Introducción a Python — CS50P (demo)'
 JOIN palabras ON palabras.modulo = modulo.titulo AND palabras.orden = ep.orden
 WHERE pregunta.id = objetivo.id
-  AND pregunta.configuracion->'palabras_clave' IS NULL;
+  AND pregunta.configuracion->'palabras_clave' IS DISTINCT FROM palabras.lista;

@@ -44,6 +44,8 @@ export interface VideoQuizMedia {
 type ControllerCallbacks = {
   onActiveChange: (question: VideoQuizQuestion | null, origin: QuestionOrigin | null) => void;
   onPlaybackError: () => void;
+  /** El alumno pulsó reproducir con preguntas abiertas: quedan pendientes para después. */
+  onDeferredByPlay?: (questionIds: string[]) => void;
 };
 
 type IndexedQuestion = { question: VideoQuizQuestion; index: number };
@@ -619,7 +621,21 @@ export class VideoQuizPlaybackController {
 
   handlePlay(): void {
     if (this.active) {
-      this.media.pause();
+      // Pulsar reproducir con una pregunta abierta la deja para después (como «Cerrar»)
+      // y el vídeo sigue. Las preguntas pendientes se responden desde su marcador.
+      // Así nunca se bloquea la reproducción (directrices: resolver al final las omitidas).
+      const pospuestas = [
+        this.active.question.questionId,
+        ...this.automaticQueue,
+        ...this.manualQueue,
+      ].filter((questionId) => this.findQuestion(questionId)?.question.status === "pending");
+      for (const questionId of this.automaticQueue) this.deferred.add(questionId);
+      this.automaticQueue = [];
+      this.manualQueue = [];
+      // El vídeo ya se está reproduciendo: no hace falta reanudarlo al cerrar.
+      this.resumeAfterQuestions = false;
+      this.closeActive();
+      if (pospuestas.length) this.callbacks.onDeferredByPlay?.(pospuestas);
       return;
     }
     if (this.startedPlayback) return;
@@ -1509,6 +1525,16 @@ export function initializeVideoQuiz(options: {
     onPlaybackError: () => {
       elements.status.textContent = "La pregunta se cerró, pero el vídeo no pudo reanudarse. Pulsa reproducir para continuar.";
       elements.status.hidden = false;
+    },
+    onDeferredByPlay: (questionIds) => {
+      const numeros = questionIds
+        .map((id) => questions.findIndex((question) => question.questionId === id) + 1)
+        .filter((numero) => numero > 0);
+      elements.status.textContent = numeros.length === 1
+        ? `La pregunta ${numeros[0]} queda pendiente. Puedes responderla cuando quieras desde su marcador.`
+        : `Las preguntas ${numeros.join(", ")} quedan pendientes. Puedes responderlas cuando quieras desde sus marcadores.`;
+      elements.status.hidden = false;
+      updatePendingNotice();
     },
   });
 

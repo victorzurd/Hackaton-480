@@ -2190,7 +2190,7 @@ body[data-page="login"] .page-footer { width: min(1080px, calc(100% - 40px)); }
 .video-test-entry .section-kicker { margin: 0 0 4px; color: #275c49; font-size: 11px; font-weight: 750; letter-spacing: .09em; }
 .video-test-entry h2 { margin: 0; font-size: 20px; letter-spacing: -.035em; line-height: 1.25; }
 .video-test-entry__copy > p:last-child { margin: 5px 0 0; color: var(--text-secondary); font-size: 14px; line-height: 1.45; }
-.video-test-entry > .button { flex: 0 0 auto; min-height: 52px; color: white; background: var(--brand-ink); text-decoration: none; }
+.video-test-entry > .button { flex: 0 0 auto; width: auto; min-height: 52px; color: white; background: var(--brand-ink); text-decoration: none; }
 .video-test-entry > .button { min-width: 220px; min-height: 56px; justify-content: center; font-size: 16px; }
 .video-test-entry > .button:hover { background: #292d2a; }
 .video-test-entry > .button span { color: var(--brand-cyan); font-size: 18px; }

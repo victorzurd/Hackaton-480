@@ -94,11 +94,9 @@ docker compose up --build -d
 
 La interfaz y la API quedan disponibles en `https://localhost` y en `http://localhost:3000`. El contenedor `api` ejecuta `npm run migrate` antes de iniciar la aplicación.
 
-El migrador secuencial ejecuta, en este orden, `001_auth_fields.sql`, `002_itinerarios_personalizados.sql`, `003_examen_inicial_curso.sql`, el seed `cs50p_demo.sql`, `004_tests_interactivos_video.sql`, `005_actividades_sin_opcion_multiple.sql`, `006_examen_final_curso.sql`, `007_palabras_clave_actividades.sql` y `008_cuestionarios_video.sql`. El seed va después de 003 y antes de las migraciones de datos 004, 005 y 007. Una tabla `academy.schema_migrations` conserva el identificador y checksum de cada paso; un bloqueo asesor y una transacción evitan ejecuciones concurrentes o parciales. Los pasos registrados con el mismo checksum se omiten en los siguientes arranques.
+El migrador ejecuta en cada arranque, en una transacción y en este orden: `001_auth_fields.sql`, `002_itinerarios_personalizados.sql`, `003_examen_inicial_curso.sql`, `004_podcasts_unicos.sql`, el seed `cs50p_demo.sql`, `004_tests_interactivos_video.sql`, `005_actividades_sin_opcion_multiple.sql`, `006_examen_final_curso.sql`, `007_palabras_clave_actividades.sql` y `008_cuestionarios_video.sql`. El seed va antes de 004–007 porque estas modifican sus preguntas. Todas se pueden repetir sin error, también si el volumen de PostgreSQL ya existía.
 
-En un volumen vacío, PostgreSQL ejecuta `DataBase/Database.sql`, que crea el esquema inicial y las estructuras de los cuestionarios sincronizados con vídeo. Ese SQL solo se ejecuta al crear el volumen; después, el migrador ejecuta y registra la secuencia anterior. La antigua `004_cuestionarios_video.sql` ya no se ejecuta con su número original: si aparece en el historial del runner anterior, se reconoce como migración histórica y la nueva 008 se aplica al final para conservar también las restricciones del examen final de 006. Las migraciones 004–005 no reescriben las preguntas originales de repaso de CS50P; 007 solo añade palabras clave de reels cuando faltan. La importación de las cinco preguntas sincronizadas por vídeo continúa siendo independiente.
-
-Una base poblada con un historial compatible continúa desde el último paso registrado. Si contiene datos pero carece de historial, el migrador se detiene y pide revisión manual; no intenta adivinar qué transformaciones se ejecutaron ni vuelve a lanzar 005 a ciegas. El migrador no importa automáticamente el fixture de las cinco preguntas sincronizadas por vídeo; esa importación continúa siendo un comando independiente.
+El migrador no importa los cuestionarios sincronizados con vídeo: ver [docs/cuestionarios-video.md](docs/cuestionarios-video.md).
 
 Para ejecutarla fuera de Docker (se recarga al guardar), instala Node.js 22 y añade a tu `.env` las variables `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER` y `PGPASSWORD` de `.env.example`. Detén la API y el proxy de Docker, que ocupan el puerto 3000, y deja solo la base de datos:
 
@@ -109,7 +107,7 @@ npm run migrate
 npm run dev
 ```
 
-En este modo la aplicación está en `http://localhost:3000`, sin HTTPS. Ejecuta `npm run migrate` antes de iniciar `npm run dev`; las migraciones ya registradas no se repiten.
+En este modo la aplicación está en `http://localhost:3000`, sin HTTPS. Ejecuta `npm run migrate` antes de iniciar `npm run dev`.
 
 `npm run dev` compila el TypeScript de la interfaz e inicia la API con `NODE_ENV=development`. Para probar la pantalla de lección sin iniciar sesión, abre `http://localhost:3000/leccion.html?preview=1`. El preview solo se sirve en ese modo; `npm start` sin `NODE_ENV=development` y Docker (`NODE_ENV=production`) lo mantienen deshabilitado.
 

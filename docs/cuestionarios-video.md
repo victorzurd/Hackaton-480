@@ -103,31 +103,22 @@ una validación o inserción, se revierte la operación completa. El esquema no
 guarda un `fixtureId`; por ello, la idempotencia se verifica comparando los
 datos completos de cada pregunta, sus opciones y su posición.
 
-## Historial de migraciones y entorno local
+## Migraciones
 
-`src/db/migrate.ts` declara la secuencia explícita; no ordena automáticamente
-los nombres de archivo. `src/db/migration-runner.ts` mantiene
-`academy.schema_migrations`, verifica checksums y usa un bloqueo asesor dentro
-de una transacción. Ejecuta 001–003, después el seed y luego 004–008. En una
-instalación nueva requiere que `Database.sql` haya creado el esquema y que sus
-tablas estén vacías; registra cada paso solo después de aplicarlo. Los pasos
-registrados con el mismo checksum se omiten en ejecuciones posteriores.
+La migración es `DataBase/migrations/008_cuestionarios_video.sql`. `src/db/migrate.ts`
+ejecuta todas las migraciones en orden y en una transacción **en cada arranque**
+(001–003, `004_podcasts_unicos`, el seed y luego 004–008), así que todas deben
+poder repetirse sin error.
 
-Las migraciones 004–005 limitan sus transformaciones al curso demo de CS50P y
-excluyen los vínculos de preguntas con origen `original`, para no reescribir ni
-eliminar las dos preguntas originales de repaso por vídeo. La migración 006
-solo agrega preguntas a los exámenes finales que ella misma crea; no modifica
-las preguntas de exámenes finales que ya existían. La migración 007 solo agrega
-las palabras clave de reels que falten, sin sustituir una configuración
-personalizada.
+La 008 va la última porque redefine la restricción `ck_evaluaciones_ubicacion`
+y el tipo de evaluación. Las migraciones 003 y 006 también recrean esa
+restricción en cada arranque; por eso las tres incluyen el tipo
+`cuestionario_video`. Si se cambia esa restricción en una, hay que cambiarla en
+las tres: si alguna no admitiera los cuestionarios ya guardados, la migración
+fallaría y la API no arrancaría.
 
-Un historial parcial y válido se reanuda en el siguiente paso. Si el historial
-incluye el ID histórico `004_cuestionarios_video`, el runner valida su checksum,
-no vuelve a ejecutar ese SQL antiguo y aun así ejecuta `008_cuestionarios_video`
-después de 006 y 007. Una base poblada sin historial se rechaza para revisión
-manual: no se intenta inferir qué transformaciones se ejecutaron. El migrador
-no importa el fixture de cuestionarios; esa operación sigue siendo
-independiente. Los detalles operativos están en
+El migrador no importa el fixture de cuestionarios; esa operación sigue siendo
+independiente (ver arriba). Los detalles operativos están en
 [`../LOCAL.md`](../LOCAL.md).
 
 Para acceder desde la aplicación:

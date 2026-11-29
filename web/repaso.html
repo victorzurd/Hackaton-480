@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f5f6f3" />
+    <meta name="description" content="Repasa los conceptos que has fallado con el fragmento exacto del vídeo que los explica." />
+    <title>Repaso · 480 Academy</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/repaso.css" />
+    <link rel="stylesheet" href="/reel-player.css" />
+    <script type="module" src="/dist/repaso.js"></script>
+    <script type="module" src="/dist/tutor-boton.js"></script>
+  </head>
+  <body data-page="repaso">
+    <header class="topbar">
+      <div class="topbar__inner">
+        <a class="wordmark" href="/cursos.html" aria-label="480 Academy, mis cursos">
+          <span class="wordmark__mark" aria-hidden="true"><img src="/assets/logo_480.svg" alt="" /></span>
+          <span class="wordmark__academy">Academy</span>
+        </a>
+      </div>
+    </header>
+    <main class="page-main review-main">
+      <div class="review-shell">
+        <a id="review-back" class="review-back" href="/cursos.html">
+          <span aria-hidden="true">←</span>
+          Volver al itinerario
+        </a>
+
+        <p id="review-loading" class="lesson-status" role="status" aria-live="polite">
+          Cargando tu biblioteca de repaso…
+        </p>
+
+        <section id="review-error" class="lesson-error" role="alert" hidden>
+          <h1 id="review-error-title">No se pudo cargar el repaso</h1>
+          <p id="review-error-message"></p>
+          <div class="lesson-error__actions">
+            <button id="review-retry" class="button button--secondary" type="button" hidden>Intentar de nuevo</button>
+            <a id="review-login" class="button button--secondary" href="/index.html" hidden>Iniciar sesión</a>
+            <a id="review-error-back" class="button button--secondary" href="/cursos.html">Volver a mis cursos</a>
+          </div>
+        </section>
+
+        <div id="review-content" hidden>
+          <header class="review-hero">
+            <div class="review-hero__copy">
+              <p class="section-kicker">TU BIBLIOTECA DE REPASO</p>
+              <h1>Aprender de tus errores.</h1>
+              <p id="review-course" class="review-hero__course"></p>
+              <p class="review-hero__description">
+                Cada reel es el fragmento exacto del vídeo que explica un concepto que te costó en un test.
+                Se quedan aquí para que vuelvas cuando quieras.
+              </p>
+            </div>
+            <div class="review-summary" aria-live="polite">
+              <strong id="review-summary-count">0</strong>
+              <span id="review-summary-label">conceptos por repasar</span>
+              <span id="review-summary-done" class="review-summary__done"></span>
+            </div>
+          </header>
+
+          <div class="review-toolbar">
+            <div class="review-filter" role="group" aria-label="Mostrar reels">
+              <button class="review-filter__option" type="button" data-filtro="pendiente" aria-pressed="true">
+                Pendientes <span class="review-filter__count" data-cuenta="pendiente">0</span>
+              </button>
+              <button class="review-filter__option" type="button" data-filtro="revisado" aria-pressed="false">
+                Repasados <span class="review-filter__count" data-cuenta="revisado">0</span>
+              </button>
+              <button class="review-filter__option" type="button" data-filtro="todos" aria-pressed="false">
+                Todos <span class="review-filter__count" data-cuenta="todos">0</span>
+              </button>
+            </div>
+            <p id="review-preview-note" class="review-preview-note" hidden>Ejemplos de demostración</p>
+          </div>
+
+          <p id="review-announcer" class="sr-only" role="status" aria-live="polite"></p>
+          <section id="review-empty" class="review-empty" aria-live="polite" hidden>
+            <span class="review-empty__mark" aria-hidden="true">✓</span>
+            <h2 id="review-empty-title"></h2>
+            <p id="review-empty-message"></p>
+            <div class="review-empty__actions">
+              <button id="review-empty-action" class="button button--secondary" type="button" hidden></button>
+              <a id="review-empty-link" class="button button--secondary" href="/cursos.html" hidden>Volver al itinerario</a>
+            </div>
+          </section>
+          <ul id="review-list" class="review-list" aria-label="Reels de repaso"></ul>
+        </div>
+      </div>
+    </main>
+    <footer class="page-footer">
+      <span>480 Academy</span>
+      <span>Aprende a tu ritmo.</span>
+    </footer>
+  </body>
+</html>

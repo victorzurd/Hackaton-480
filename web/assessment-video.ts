@@ -1,3 +1,5 @@
+import { anadirClipsAlResultado } from "./reels-resultado.js";
+
 type AssessmentQuestion = {
   id: string;
   enunciado: string;
@@ -34,12 +36,6 @@ type Submission = {
     explicacion: string | null;
   }>;
   error?: string;
-};
-
-type StoredReel = {
-  concepto: string;
-  leccion: { id: string } | null;
-  clip: { urlFragmento: string; inicio: number } | null;
 };
 
 const courseId = new URLSearchParams(location.search).get("curso");
@@ -532,35 +528,12 @@ const testDescription = requiredElement<HTMLElement>("#assessment-description");
     }
     const accessToken = token();
     if (!previewMode && accessToken && courseId && contentId && misses.length) {
-      try {
-        const response = await fetch(`/api/reels?curso=${encodeURIComponent(courseId)}`, {
-          headers: { Authorization: `Bearer ${accessToken}` },
-        });
-        const payload = await response.json().catch(() => ({})) as { reels?: StoredReel[] };
-        const reels = (payload.reels ?? []).filter((reel) => reel.leccion?.id === contentId && reel.clip);
-        const cards = reviewPanel.querySelectorAll<HTMLElement>(".assessment-review__item");
-        for (const card of cards) {
-          const concept = card.querySelector("h4")?.textContent;
-          const reel = reels.find((item) => item.concepto === concept);
-          if (!reel?.clip) continue;
-          const link = document.createElement("a");
-          link.className = "assessment-review__clip";
-          link.href = reel.clip.urlFragmento;
-          link.target = "_blank";
-          link.rel = "noopener noreferrer";
-          link.textContent = `Ver fragmento de repaso · ${formatTime(reel.clip.inicio)}`;
-          card.append(link);
-        }
-      } catch { /* El resultado permanece disponible aunque la biblioteca tarde en cargar. */ }
+      // Cada concepto fallado lleva su clip; se abre en la ventana de la biblioteca de repaso.
+      await anadirClipsAlResultado({ tarjetas: reviewPanel, cursoId: courseId, token: accessToken, contenidoId: contentId });
     }
     nextButton.disabled = false;
     nextButton.textContent = "Siguiente actividad →";
     resultPanel.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-
-  function formatTime(seconds: number): string {
-    const minutes = Math.floor(seconds / 60);
-    return `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
   }
 
   checkButton.addEventListener("click", () => { void saveAnswer(); });

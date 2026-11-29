@@ -47,6 +47,12 @@ La pantalla usa la voz del navegador, con la voz en castellano más natural que 
 
 En ese caso, Chrome transcribe en servidores de Google. Si no llega a ellos (VPN, firewall, Brave), muestra el aviso «El navegador no consigue conectar con su servicio de voz».
 
+## Pronunciación de palabras en inglés
+
+Piper lee con reglas del castellano, y «Python» sonaría «pitón». Antes de leer, `voz/servidor.py` cambia cada palabra técnica por cómo se pronuncia: «Python» pasa a «páizon», «print» a «prínt» y «while» a «guáil». Se aplica al tutor y a los pódcast, y el texto que se ve en pantalla no cambia.
+
+Para añadir una palabra, añádela al diccionario `PRONUNCIACION` escrita como se diría en castellano (la z suena como la z de España) y ejecuta `docker compose build voz`.
+
 ## Cambiar la voz o el modelo
 
 Se cambian con argumentos de construcción en `voz/Dockerfile`:

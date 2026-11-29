@@ -6,6 +6,7 @@ import { resolve } from "node:path";
 import { pool } from "./db/pool";
 import { createAuthRouter } from "./routes/auth";
 import { createCoursesRouter } from "./routes/courses";
+import { createPodcastsRouter } from "./routes/podcasts";
 import { createReelsRouter } from "./routes/reels";
 import { createTutorRouter } from "./routes/tutor";
 import { createVozRouter } from "./routes/voz";
@@ -80,6 +81,9 @@ app.use((request: Request, response: Response, next: NextFunction) => {
 
 app.use(express.static(resolve(process.cwd(), "web")));
 app.use("/media", express.static(resolve(process.cwd(), "media")));
+// Pódcast generados (HU-07): volumen propio, porque /media es de solo lectura.
+const podcastsDir = resolve(process.cwd(), process.env.PODCASTS_DIR ?? "podcasts");
+app.use("/podcasts", express.static(podcastsDir, { maxAge: "7d" }));
 
 app.get("/health", async (_request: Request, response: Response) => {
   try {
@@ -101,6 +105,7 @@ async function start(): Promise<void> {
   app.use("/api/reels", createReelsRouter({ db: pool, jwtSecret }));
   app.use("/api/tutor/voz", createVozRouter({ db: pool, jwtSecret }));
   app.use("/api/tutor", createTutorRouter({ db: pool, jwtSecret }));
+  app.use("/api/podcasts", createPodcastsRouter({ db: pool, jwtSecret, carpeta: podcastsDir }));
 
   app.use((request: Request, response: Response) => {
     response.status(404).json({ error: "No se encontró el recurso solicitado." });

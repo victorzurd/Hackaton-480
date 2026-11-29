@@ -22,6 +22,10 @@ export const LIMITES = {
   mensaje: 4_000, // lo que escribe el alumno
   contexto: 30_000, // transcripciones del módulo y errores del alumno
   respuesta: 16_000, // lo que devuelve Gemini (holgado frente a maxTokensSalida)
+  // Material del curso sin datos de alumnos (p. ej. la transcripción entera de un vídeo para el
+  // guion del pódcast). Solo se puede pedir con `limiteContexto`.
+  material: 200_000,
+  respuestaLarga: 60_000, // tope de `limiteRespuesta` (p. ej. el guion de un pódcast)
 };
 
 export type ConsultaIA = {
@@ -35,6 +39,11 @@ export type ConsultaIA = {
   alumno?: DatosAlumno;
   temperatura?: number;
   maxTokensSalida?: number;
+  // Límite del contexto, hasta LIMITES.material. Solo para material del curso: lo que venga
+  // del alumno sigue con LIMITES.contexto.
+  limiteContexto?: number;
+  // Longitud máxima de la respuesta, hasta LIMITES.respuestaLarga.
+  limiteRespuesta?: number;
 };
 
 export type ConsultaIAJson = ConsultaIA & {
@@ -88,7 +97,8 @@ function prepararPeticion(consulta: ConsultaIA, esquemaJson?: object): { ok: tru
 
   let instrucciones = consulta.instrucciones;
   if (consulta.contexto !== undefined) {
-    const contexto = protegerTexto(consulta.contexto, alumno, { longitudMaxima: LIMITES.contexto });
+    const limite = Math.min(consulta.limiteContexto ?? LIMITES.contexto, LIMITES.material);
+    const contexto = protegerTexto(consulta.contexto, alumno, { longitudMaxima: limite });
     if (!contexto.ok) return fallo("proteccion_entrada");
     // Se quitan las etiquetas del propio contexto: así un texto del alumno no puede cerrarlo
     // y hacer pasar lo que siga por instrucciones nuestras.
@@ -235,7 +245,8 @@ export async function consultarIAJson<T = unknown>(
   }
   const respuesta = await enviarProtegido(consulta, opciones, consulta.esquema);
   if (!respuesta.ok) return respuesta;
-  if (respuesta.texto.length > LIMITES.respuesta) return fallo("proteccion_respuesta");
+  const limiteRespuesta = Math.min(consulta.limiteRespuesta ?? LIMITES.respuesta, LIMITES.respuestaLarga);
+  if (respuesta.texto.length > limiteRespuesta) return fallo("proteccion_respuesta");
 
   let datos: unknown;
   try {

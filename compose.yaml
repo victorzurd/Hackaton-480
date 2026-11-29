@@ -41,6 +41,8 @@ services:
     volumes:
       - ./media:/app/media:ro
       - ./DataBase/seeds:/app/DataBase/seeds:ro
+      # Pódcast generados con IA: se conservan entre reinicios.
+      - podcasts:/app/podcasts
     depends_on:
       db:
         condition: service_healthy
@@ -71,6 +73,7 @@ services:
 
 volumes:
   postgres_data:
+  podcasts:
   # Guarda autoridad certificadora en local
   caddy_data:
   caddy_config:

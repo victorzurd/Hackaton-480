@@ -33,11 +33,15 @@ async function migrate(): Promise<void> {
     await client.query(initialAssessmentMigrationSql);
     await client.query(podcastsMigrationSql);
     await client.query(seedSql);
+    await client.query(interactiveVideoAssessmentMigrationSql);
+    await client.query(interactiveActivitiesMigrationSql);
+    await client.query(finalExamMigrationSql);
+    await client.query(activityKeywordsMigrationSql);
     // El seed establece search_path para sus consultas; no lo dejamos
     // modificado en la conexión que vuelve al pool.
     await client.query("RESET search_path");
     await client.query("COMMIT");
-    console.log("Migraciones aplicadas y curso CS50P cargado con examen inicial de curso.");
+    console.log("Migraciones aplicadas y curso CS50P cargado con actividades interactivas por vídeo.");
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;

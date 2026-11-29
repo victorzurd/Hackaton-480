@@ -92,7 +92,7 @@ La API de autenticación usa Express, TypeScript y PostgreSQL. Tras copiar `.env
 docker compose up --build -d
 ```
 
-La interfaz y la API quedan disponibles en `https://localhost` y en `http://localhost:3000`. Al arrancar, aplica de forma idempotente las migraciones de autenticación, itinerarios personalizados y examen inicial, también si el volumen de PostgreSQL ya existía. El seed crea CS50P con su examen inicial de curso y preguntas asociadas a los diez contenidos de la demo.
+La interfaz y la API quedan disponibles en `https://localhost` y en `http://localhost:3000`. Al arrancar, aplica de forma idempotente las migraciones de autenticación, itinerarios personalizados, examen inicial y tests interactivos, también si el volumen de PostgreSQL ya existía. El seed crea CS50P con su examen inicial y dos actividades no orales por vídeo; las preguntas de práctica son de ordenar pasos y relacionar conceptos.
 
 Para ejecutarla fuera de Docker (se recarga al guardar), instala Node.js 22 y añade a tu `.env` las variables `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER` y `PGPASSWORD` de `.env.example`. Detén la API y el proxy de Docker, que ocupan el puerto 3000, y deja solo la base de datos:
 

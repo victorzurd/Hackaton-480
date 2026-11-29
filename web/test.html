@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f5f6f3" />
+    <meta name="description" content="Resuelve las actividades visuales de la lección en 480 Academy." />
+    <title>Test de la lección · 480 Academy</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="stylesheet" href="/reel-player.css" />
+    <script type="module" src="/dist/assessment-video.js"></script>
+  </head>
+  <body data-page="video-test">
+    <header class="topbar">
+      <div class="topbar__inner">
+        <a class="wordmark" href="/cursos.html" aria-label="480 Academy, cursos">
+          <img src="/assets/logo_480.svg" width="113" height="46" alt="" />
+        </a>
+        <span class="topbar__context">Test de la lección</span>
+      </div>
+    </header>
+    <main class="page-main lesson-main video-test-main">
+      <div class="lesson-shell video-test-shell">
+        <section id="video-assessment" class="video-assessment" aria-labelledby="assessment-title">
+          <a id="assessment-back" class="assessment-back" href="/cursos.html">← Volver al vídeo</a>
+          <header class="video-test-heading">
+            <p class="section-kicker">PRÁCTICA · SIN VOZ</p>
+            <h1 id="assessment-title">Test de la lección</h1>
+            <p id="assessment-description">Resuelve actividades visuales para comprobar lo que acabas de aprender.</p>
+          </header>
+          <div id="assessment-activity" class="assessment-activity" hidden>
+            <div class="assessment-topline">
+              <span id="assessment-step" class="assessment-step"></span>
+            </div>
+            <div class="assessment-progress" role="progressbar" aria-label="Progreso del test" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <span id="assessment-progress-fill"></span>
+            </div>
+            <p id="assessment-mode" class="assessment-mode"></p>
+            <h2 id="assessment-question" class="assessment-question" tabindex="-1"></h2>
+            <p id="assessment-instruction" class="assessment-instruction"></p>
+            <div id="assessment-board" class="assessment-board"></div>
+            <p id="assessment-feedback" class="assessment-feedback" role="status" aria-live="polite" hidden></p>
+            <div class="assessment-actions">
+              <button id="assessment-check" class="button button--primary" type="button">Guardar respuesta</button>
+              <button id="assessment-next" class="button button--primary" type="button" hidden>Siguiente actividad <span aria-hidden="true">→</span></button>
+            </div>
+          </div>
+          <div id="assessment-result" class="assessment-result" hidden aria-live="polite">
+            <p class="section-kicker">TEST COMPLETADO</p>
+            <h2 id="assessment-result-title"></h2>
+            <p id="assessment-result-summary" class="assessment-result__summary"></p>
+            <div id="assessment-review" class="assessment-review"></div>
+            <a id="assessment-video-link" class="button button--secondary" href="/cursos.html">Volver al vídeo <span aria-hidden="true">→</span></a>
+          </div>
+          <p id="assessment-error" class="assessment-error" role="alert" hidden></p>
+        </section>
+      </div>
+    </main>
+    <footer class="page-footer">
+      <span>480 Academy</span>
+      <span>Aprende a tu ritmo.</span>
+    </footer>
+  </body>
+</html>

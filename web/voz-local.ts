@@ -149,9 +149,12 @@ export class Locutor {
 
   constructor(private pedirAudio: (frase: string) => Promise<Blob>) {}
 
-  /** Devuelve true si se leyó entero; false si se interrumpió o falló. */
-  leer(frases: string[]): Promise<boolean> {
-    const cola = this.cola();
+  /**
+   * Devuelve true si se leyó entero; false si se interrumpió o falló.
+   * `alEmpezar` se llama cuando empieza a sonar la primera frase (p. ej. para animar la mascota).
+   */
+  leer(frases: string[], alEmpezar?: () => void): Promise<boolean> {
+    const cola = this.cola(alEmpezar);
     frases.forEach((frase) => cola.anadir(frase));
     return cola.cerrar();
   }
@@ -160,8 +163,9 @@ export class Locutor {
    * Lee frases según van llegando (p. ej. mientras el tutor escribe la respuesta).
    * Cada frase pide su audio al añadirla y suena en orden. `cerrar()` indica que no
    * llegarán más y devuelve true si se leyó todo; false si se interrumpió o falló.
+   * `alEmpezar` se llama una vez, cuando empieza a sonar la primera frase.
    */
-  cola(): ColaVoz {
+  cola(alEmpezar?: () => void): ColaVoz {
     const turno = ++this.turno;
     const audios: Promise<Blob>[] = [];
     let cerrada = false;
@@ -182,6 +186,7 @@ export class Locutor {
           const audio = await audios[i];
           if (turno !== this.turno) return false;
           const url = URL.createObjectURL(audio);
+          if (i === 0) alEmpezar?.();
           try {
             await this.reproducir(url, turno);
           } finally {

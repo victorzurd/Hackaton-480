@@ -2,6 +2,8 @@ import { Router, type Request, type Response } from "express";
 import type { Pool } from "pg";
 import { verifyToken } from "../security/token";
 import { evaluarItinerarioInicial, type RespuestaEvaluacion } from "../ia/itinerario/evaluar-inicial";
+import { crearReelDesdeRespuesta } from "../reels/servicio";
+import { createFinalAssessmentRouter } from "./examen-final";
 
 type CourseDependencies = {
   db: Pool;
@@ -56,6 +58,7 @@ function mapCourse(row: CourseRow) {
           fechaMatricula: row.fecha_matricula,
           progreso: finalizado ? 100 : videos === 0 ? 0 : Math.round((completados / videos) * 100),
           evaluacionInicialCompletada: row.evaluacion_inicial_completada ?? false,
+          cursoSuperado: finalizado,
         }
       : {}),
   };
@@ -93,6 +96,8 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
       response.status(500).json({ error: "No se pudo validar la sesión." });
     }
   });
+
+  router.use("/:courseId/final-assessment", createFinalAssessmentRouter(db));
 
   router.get("/:courseId/lessons/:contentId", async (request: Request, response: Response) => {
     const { courseId, contentId } = request.params;
@@ -195,6 +200,234 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
       console.error("Error al consultar la lección:", error);
       response.status(500).json({ error: "No se pudo cargar la lección." });
     }
+  });
+
+  // Test interactivo no oral al terminar cada vídeo. La respuesta correcta no
+  // se envía al cliente; se valida y persiste únicamente en el servidor.
+  router.get("/:courseId/lessons/:contentId/assessment", async (request: Request, response: Response) => {
+    const { courseId, contentId } = request.params;
+    if (!isValidDatabaseId(courseId) || !isValidDatabaseId(contentId)) {
+      response.status(400).json({ error: "El curso o el vídeo indicado no es válido." });
+      return;
+    }
+    try {
+      const result = await db.query<{
+        autorizado: boolean; evaluacion_id: string | null; titulo: string | null;
+        intento_id: string | null; intento_estado: string | null; pregunta_id: string;
+        enunciado: string; concepto: string | null; explicacion: string | null;
+        tipo_interaccion: string; configuracion: Record<string, unknown>;
+        respondida: boolean;
+        respuesta_json: Record<string, unknown> | null;
+      }>(
+        `SELECT EXISTS (
+           SELECT 1 FROM academy.matriculas
+           WHERE alumno_id = $1 AND curso_id = $2 AND estado IN ('activo', 'finalizado')
+         ) AS autorizado,
+         evaluacion.id::text AS evaluacion_id, evaluacion.titulo,
+         intento.id::text AS intento_id, intento.estado AS intento_estado,
+         pregunta.id::text AS pregunta_id, pregunta.enunciado, pregunta.concepto,
+         pregunta.explicacion, pregunta.tipo_interaccion, pregunta.configuracion,
+         respuesta.respondida, respuesta.respuesta_json
+         FROM (SELECT 1) solicitud
+         LEFT JOIN academy.contenidos contenido ON contenido.id = $3 AND contenido.tipo = 'video'
+         LEFT JOIN academy.evaluaciones evaluacion
+           ON evaluacion.contenido_id = contenido.id AND evaluacion.tipo = 'intermedia'
+         LEFT JOIN LATERAL (
+           SELECT id, estado FROM academy.intentos_evaluacion
+           WHERE alumno_id = $1 AND evaluacion_id = evaluacion.id
+           ORDER BY numero_intento DESC LIMIT 1
+         ) intento ON TRUE
+         LEFT JOIN academy.evaluacion_preguntas ep ON ep.evaluacion_id = evaluacion.id
+         LEFT JOIN academy.preguntas pregunta ON pregunta.id = ep.pregunta_id AND pregunta.activa = TRUE
+         LEFT JOIN academy.respuestas respuesta
+           ON respuesta.intento_id = intento.id AND respuesta.pregunta_id = pregunta.id
+         WHERE contenido.id IS NOT NULL
+           AND EXISTS (SELECT 1 FROM academy.modulos m WHERE m.id = contenido.modulo_id AND m.curso_id = $2)
+         ORDER BY ep.orden`,
+        [response.locals.alumnoId, courseId, contentId],
+      );
+      if (!result.rows[0]?.autorizado) {
+        response.status(403).json({ error: "No estás inscrito en este curso." }); return;
+      }
+      if (!result.rows[0]?.evaluacion_id) {
+        response.status(404).json({ error: "Este vídeo todavía no tiene test configurado." }); return;
+      }
+      response.json({
+        evaluacion: { id: result.rows[0].evaluacion_id, titulo: result.rows[0].titulo },
+        intento: result.rows[0].intento_id ? { id: result.rows[0].intento_id, estado: result.rows[0].intento_estado } : null,
+        preguntas: result.rows.filter((row) => row.pregunta_id).map((row) => ({
+          id: row.pregunta_id, enunciado: row.enunciado, concepto: row.concepto,
+          explicacion: row.explicacion, tipoInteraccion: row.tipo_interaccion,
+          configuracion: row.configuracion,
+          respondida: row.respondida ?? false, respuesta: row.respuesta_json,
+        })),
+      });
+    } catch (error) {
+      console.error("Error al cargar el test del vídeo:", error);
+      response.status(500).json({ error: "No se pudo cargar el test del vídeo." });
+    }
+  });
+
+  router.post("/:courseId/lessons/:contentId/assessment/start", async (request: Request, response: Response) => {
+    const { courseId, contentId } = request.params;
+    if (!isValidDatabaseId(courseId) || !isValidDatabaseId(contentId)) {
+      response.status(400).json({ error: "El curso o el vídeo indicado no es válido." }); return;
+    }
+    const client = await db.connect();
+    try {
+      await client.query("BEGIN");
+      const evaluation = await client.query<{ id: string; titulo: string }>(
+        `SELECT e.id::text, e.titulo FROM academy.evaluaciones e
+         JOIN academy.contenidos c ON c.id = e.contenido_id AND c.tipo = 'video'
+         JOIN academy.modulos m ON m.id = c.modulo_id AND m.curso_id = $2
+         JOIN academy.matriculas mat ON mat.curso_id = m.curso_id AND mat.alumno_id = $1
+           AND mat.estado IN ('activo', 'finalizado')
+         WHERE c.id = $3 AND e.tipo = 'intermedia'`,
+        [response.locals.alumnoId, courseId, contentId],
+      );
+      if (!evaluation.rowCount) {
+        await client.query("ROLLBACK");
+        response.status(404).json({ error: "No se encontró un test disponible para este vídeo." }); return;
+      }
+      const previous = await client.query<{ id: string; numero_intento: number; estado: string }>(
+        `SELECT id::text, numero_intento, estado FROM academy.intentos_evaluacion
+         WHERE alumno_id = $1 AND evaluacion_id = $2 ORDER BY numero_intento DESC LIMIT 1 FOR UPDATE`,
+        [response.locals.alumnoId, evaluation.rows[0].id],
+      );
+      if (previous.rows[0]?.estado === "en_curso") {
+        await client.query("COMMIT");
+        response.json({ intentoId: previous.rows[0].id, evaluacion: evaluation.rows[0], reanudado: true }); return;
+      }
+      const attempt = await client.query<{ id: string }>(
+        `INSERT INTO academy.intentos_evaluacion (alumno_id, evaluacion_id, numero_intento)
+         SELECT $1, $2, COALESCE(MAX(numero_intento), 0) + 1 FROM academy.intentos_evaluacion
+         WHERE alumno_id = $1 AND evaluacion_id = $2 RETURNING id::text`,
+        [response.locals.alumnoId, evaluation.rows[0].id],
+      );
+      await client.query("COMMIT");
+      response.status(201).json({ intentoId: attempt.rows[0].id, evaluacion: evaluation.rows[0], reanudado: false });
+    } catch (error) {
+      await client.query("ROLLBACK");
+      console.error("Error al iniciar el test del vídeo:", error);
+      response.status(500).json({ error: "No se pudo iniciar el test del vídeo." });
+    } finally { client.release(); }
+  });
+
+  router.put("/:courseId/lessons/:contentId/assessment/answer", async (request: Request, response: Response) => {
+    const { courseId, contentId } = request.params;
+    const { intentoId, preguntaId, respuesta } = request.body as {
+      intentoId?: unknown; preguntaId?: unknown; respuesta?: unknown;
+    };
+    if (!isValidDatabaseId(courseId) || !isValidDatabaseId(contentId) ||
+        typeof intentoId !== "string" || !isValidDatabaseId(intentoId) ||
+        typeof preguntaId !== "string" || !isValidDatabaseId(preguntaId) ||
+        !respuesta || typeof respuesta !== "object" || Array.isArray(respuesta) ||
+        JSON.stringify(respuesta).length > 4000 || Object.keys(respuesta).length !== 1 ||
+        Object.keys(respuesta).some((key) => !["orden", "asociaciones"].includes(key)) ||
+        ("orden" in respuesta && (!Array.isArray(respuesta.orden) || respuesta.orden.some((id: unknown) => typeof id !== "string"))) ||
+        ("asociaciones" in respuesta && (!respuesta.asociaciones || typeof respuesta.asociaciones !== "object" || Array.isArray(respuesta.asociaciones) ||
+          Object.values(respuesta.asociaciones as Record<string, unknown>).some((id) => typeof id !== "string")))) {
+      response.status(400).json({ error: "La respuesta interactiva no es válida." }); return;
+    }
+    try {
+      const saved = await db.query(
+        `INSERT INTO academy.respuestas (intento_id, pregunta_id, respuesta_json, respondida)
+         SELECT intento.id, ep.pregunta_id, $4::jsonb, TRUE
+         FROM academy.intentos_evaluacion intento
+         JOIN academy.evaluaciones e ON e.id = intento.evaluacion_id AND e.tipo = 'intermedia'
+         JOIN academy.evaluacion_preguntas ep ON ep.evaluacion_id = e.id AND ep.pregunta_id = $3
+         JOIN academy.contenidos c ON c.id = e.contenido_id AND c.id = $5
+         JOIN academy.modulos m ON m.id = c.modulo_id AND m.curso_id = $6
+         WHERE intento.id = $1 AND intento.alumno_id = $2 AND intento.estado = 'en_curso'
+         ON CONFLICT (intento_id, pregunta_id) DO UPDATE
+         SET respuesta_json = EXCLUDED.respuesta_json, respondida = TRUE,
+             es_correcta = NULL, fecha_respuesta = CURRENT_TIMESTAMP
+         RETURNING id`,
+        [intentoId, response.locals.alumnoId, preguntaId, JSON.stringify(respuesta), contentId, courseId],
+      );
+      if (!saved.rowCount) {
+        response.status(400).json({ error: "La pregunta no pertenece a este intento activo." }); return;
+      }
+      response.json({ guardada: true });
+    } catch (error) {
+      console.error("Error al guardar una respuesta interactiva:", error);
+      response.status(500).json({ error: "No se pudo guardar la respuesta." });
+    }
+  });
+
+  router.post("/:courseId/lessons/:contentId/assessment/submit", async (request: Request, response: Response) => {
+    const { courseId, contentId } = request.params;
+    const { intentoId } = request.body as { intentoId?: unknown };
+    if (!isValidDatabaseId(courseId) || !isValidDatabaseId(contentId) || typeof intentoId !== "string" || !isValidDatabaseId(intentoId)) {
+      response.status(400).json({ error: "El intento indicado no es válido." }); return;
+    }
+    const client = await db.connect();
+    try {
+      await client.query("BEGIN");
+      const attempt = await client.query<{ evaluacion_id: string; estado: string }>(
+        `SELECT intento.evaluacion_id::text, intento.estado FROM academy.intentos_evaluacion intento
+         JOIN academy.evaluaciones e ON e.id = intento.evaluacion_id AND e.tipo = 'intermedia' AND e.contenido_id = $3
+         JOIN academy.contenidos c ON c.id = e.contenido_id JOIN academy.modulos m ON m.id = c.modulo_id AND m.curso_id = $4
+         WHERE intento.id = $1 AND intento.alumno_id = $2 FOR UPDATE OF intento`,
+        [intentoId, response.locals.alumnoId, contentId, courseId],
+      );
+      if (!attempt.rowCount || attempt.rows[0].estado !== "en_curso") {
+        await client.query("ROLLBACK");
+        response.status(409).json({ error: "Este intento no está disponible." }); return;
+      }
+      const grades = await client.query<{
+        pregunta_id: string; enunciado: string; concepto: string | null; explicacion: string | null;
+        correcta: boolean; respuesta_id: string; tiempo_video: number | null;
+      }>(
+        `SELECT p.id::text AS pregunta_id, p.enunciado, p.concepto, p.explicacion,
+         r.id::text AS respuesta_id, p.tiempo_video,
+         r.respuesta_json = p.respuesta_correcta AS correcta
+         FROM academy.evaluacion_preguntas ep JOIN academy.preguntas p ON p.id = ep.pregunta_id
+         LEFT JOIN academy.respuestas r ON r.intento_id = $2 AND r.pregunta_id = p.id AND r.respondida = TRUE
+         WHERE ep.evaluacion_id = $1 ORDER BY ep.orden`,
+        [attempt.rows[0].evaluacion_id, intentoId],
+      );
+      if (!grades.rowCount || grades.rows.some((row) => !row.respuesta_id)) {
+        await client.query("ROLLBACK");
+        response.status(400).json({ error: "Completa todas las actividades, incluidas las omitidas durante el vídeo." }); return;
+      }
+      const score = Math.round(100 * grades.rows.filter((row) => row.correcta).length / grades.rows.length);
+      for (const row of grades.rows) {
+        await client.query("UPDATE academy.respuestas SET es_correcta = $2 WHERE id = $1", [row.respuesta_id, row.correcta]);
+      }
+      await client.query(
+        `UPDATE academy.intentos_evaluacion SET estado = 'completado', puntuacion = $2, fecha_fin = CURRENT_TIMESTAMP WHERE id = $1`,
+        [intentoId, score],
+      );
+      await client.query(
+        `INSERT INTO academy.progreso_contenido (alumno_id, contenido_id, estado, porcentaje, fecha_inicio, fecha_completado)
+         VALUES ($1, $2, 'completado', 100, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+         ON CONFLICT (alumno_id, contenido_id) DO UPDATE SET estado = 'completado', porcentaje = 100,
+           fecha_completado = CURRENT_TIMESTAMP, fecha_actualizacion = CURRENT_TIMESTAMP`,
+        [response.locals.alumnoId, contentId],
+      );
+      const review = grades.rows.filter((row) => !row.correcta).map((row) => ({
+        preguntaId: row.pregunta_id, concepto: row.concepto, explicacion: row.explicacion,
+        minutoInicio: row.tiempo_video,
+      }));
+      await client.query("COMMIT");
+      for (const row of grades.rows.filter((grade) => !grade.correcta)) {
+        try {
+          await crearReelDesdeRespuesta(db, response.locals.alumnoId, row.respuesta_id);
+        } catch (error) {
+          // El intento ya está completado; un fallo puntual al preparar un reel
+          // no debe hacer que el alumno vuelva a enviar el test.
+          console.error("No se pudo preparar un reel para una respuesta incorrecta:", error);
+        }
+      }
+      response.json({ completado: true, puntuacion: score, correctas: grades.rows.filter((row) => row.correcta).length,
+        total: grades.rows.length, resultado: grades.rows.map((row) => ({ preguntaId: row.pregunta_id,
+          correcta: row.correcta, concepto: row.concepto, explicacion: row.correcta ? null : row.explicacion })), repaso: review });
+    } catch (error) {
+      await client.query("ROLLBACK");
+      console.error("Error al terminar el test del vídeo:", error);
+      response.status(500).json({ error: "No se pudo finalizar el test del vídeo." });
+    } finally { client.release(); }
   });
 
   router.get("/available", async (request: Request, response: Response) => {
@@ -510,7 +743,7 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
          JOIN academy.modulos modulo ON modulo.id = pregunta.modulo_id
          JOIN academy.contenidos contenido ON contenido.id = pregunta.contenido_id
          JOIN academy.respuestas respuesta
-           ON respuesta.intento_id = $2 AND respuesta.pregunta_id = pregunta.id AND respuesta.respondida = TRUE
+           ON respuesta.intento_id = $2 AND respuesta.pregunta_id = pregunta.id
          LEFT JOIN LATERAL (
            SELECT opcion.texto FROM academy.opciones_pregunta opcion
            WHERE opcion.pregunta_id = pregunta.id
@@ -607,6 +840,38 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
            DO UPDATE SET estado = 'saltado', porcentaje = 100,
                          fecha_completado = COALESCE(academy.progreso_contenido.fecha_completado, CURRENT_TIMESTAMP),
                          fecha_actualizacion = CURRENT_TIMESTAMP`,
+          [response.locals.alumnoId, decision.contenidosDominados],
+        );
+
+        // Dominar un vídeo en el diagnóstico inicial también completa su test intermedio.
+        // Cerramos intentos abiertos y creamos un intento completado si aún no existía uno.
+        await client.query(
+          `UPDATE academy.intentos_evaluacion intento
+           SET estado = 'completado', fecha_fin = COALESCE(intento.fecha_fin, CURRENT_TIMESTAMP)
+           FROM academy.evaluaciones evaluacion
+           WHERE intento.evaluacion_id = evaluacion.id
+             AND intento.alumno_id = $1 AND intento.estado = 'en_curso'
+             AND evaluacion.tipo = 'intermedia'
+             AND evaluacion.contenido_id = ANY($2::bigint[])`,
+          [response.locals.alumnoId, decision.contenidosDominados],
+        );
+        await client.query(
+          `INSERT INTO academy.intentos_evaluacion
+             (alumno_id, evaluacion_id, numero_intento, estado, fecha_fin)
+           SELECT $1, evaluacion.id,
+                  COALESCE(MAX(intento.numero_intento), 0) + 1,
+                  'completado', CURRENT_TIMESTAMP
+           FROM academy.evaluaciones evaluacion
+           LEFT JOIN academy.intentos_evaluacion intento
+             ON intento.evaluacion_id = evaluacion.id AND intento.alumno_id = $1
+           WHERE evaluacion.tipo = 'intermedia'
+             AND evaluacion.contenido_id = ANY($2::bigint[])
+           GROUP BY evaluacion.id
+           HAVING NOT EXISTS (
+             SELECT 1 FROM academy.intentos_evaluacion terminado
+             WHERE terminado.alumno_id = $1 AND terminado.evaluacion_id = evaluacion.id
+               AND terminado.estado = 'completado'
+           )`,
           [response.locals.alumnoId, decision.contenidosDominados],
         );
         await client.query(
@@ -773,9 +1038,36 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
           estado: evaluation.estado,
         });
       }
+      const finalStatus = await db.query<{ id: string | null; titulo: string | null; disponible: boolean; superado: boolean }>(
+        `SELECT final.id::text AS id, final.titulo,
+                NOT EXISTS (
+                  SELECT 1 FROM academy.itinerarios i JOIN academy.modulos m ON m.id = i.modulo_id
+                  JOIN academy.itinerario_contenidos ic ON ic.itinerario_id = i.id
+                  LEFT JOIN academy.progreso_contenido pc ON pc.alumno_id = i.alumno_id AND pc.contenido_id = ic.contenido_id
+                  WHERE i.alumno_id = $1 AND m.curso_id = $2 AND COALESCE(pc.estado, ic.estado) NOT IN ('completado', 'saltado')
+                ) AND NOT EXISTS (
+                  SELECT 1 FROM academy.evaluaciones e JOIN academy.contenidos c ON c.id = e.contenido_id
+                  JOIN academy.modulos m ON m.id = c.modulo_id AND m.curso_id = $2
+                  JOIN academy.itinerarios it ON it.modulo_id = m.id AND it.alumno_id = $1
+                  JOIN academy.itinerario_contenidos ic ON ic.itinerario_id = it.id AND ic.contenido_id = c.id
+                  WHERE e.tipo = 'intermedia' AND NOT EXISTS (
+                    SELECT 1 FROM academy.intentos_evaluacion terminado
+                    WHERE terminado.alumno_id = $1 AND terminado.evaluacion_id = e.id AND terminado.estado = 'completado'
+                  )
+                ) AS disponible,
+                matricula.estado = 'finalizado' AS superado
+         FROM academy.matriculas matricula
+         LEFT JOIN academy.evaluaciones final ON final.curso_id = matricula.curso_id AND final.tipo = 'final'
+         WHERE matricula.alumno_id = $1 AND matricula.curso_id = $2 AND matricula.estado IN ('activo', 'finalizado')`,
+        [response.locals.alumnoId, courseId],
+      );
       response.json({
         curso: { id: first.curso_id, titulo: first.curso_titulo, descripcion: first.curso_descripcion },
         modulos: [...modules.values()],
+        examenFinal: finalStatus.rows[0] ? {
+          id: finalStatus.rows[0].id, titulo: finalStatus.rows[0].titulo,
+          disponible: finalStatus.rows[0].disponible, superado: finalStatus.rows[0].superado,
+        } : null,
       });
     } catch (error) {
       console.error("Error al cargar el itinerario del curso:", error);

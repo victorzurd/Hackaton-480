@@ -38,7 +38,7 @@ Los datos salen de la BD y siempre del alumno de la sesión (`src/ia/rag/pantall
 | Método | Ruta | Cuerpo | Respuesta |
 | --- | --- | --- | --- |
 | POST | `/sesiones` | `{ cursoId?, contenidoId? \| moduloId? }` | `{ sesionId, modulo, cursoId }` |
-| POST | `/sesiones/:id/mensajes` | `{ texto, modo: "texto" \| "voz", pantalla? }` | `{ pregunta, respuesta, rechazada? }` |
+| POST | `/sesiones/:id/mensajes` | `{ texto, modo: "texto" \| "voz", pantalla?, streaming? }` | `{ pregunta, respuesta, rechazada? }`; con `streaming: true`, NDJSON (ver abajo) |
 | GET | `/sesiones/:id/mensajes` | | `{ estado, modulo, mensajes }` |
 | POST | `/sesiones/:id/cerrar` | | `{ estado: "finalizada" }` |
 
@@ -47,6 +47,18 @@ Los datos salen de la BD y siempre del alumno de la sesión (`src/ia/rag/pantall
 - Mensajes de 1.000 caracteres como mucho, y 10 por minuto por alumno.
 - Si Gemini falla, devuelve un 503 y no se guarda nada.
 
+
+**Streaming** (`streaming: true`): la respuesta llega según la escribe Gemini, una línea JSON por frase:
+
+```
+{"trozo":"Un bucle repite código. "}
+{"trozo":"¿Probamos uno?"}
+{"fin":true,"pregunta":"…","respuesta":"Un bucle repite código. ¿Probamos uno?"}
+```
+
+- La pasarela (`consultarIAEnStreaming`) solo corta tras un final de frase seguido de espacio y **filtra cada frase** antes de enviarla. Así un email nunca llega partido sin filtrar.
+- Si falla antes de la primera frase, responde con el error normal (503). Si falla después, manda una línea `{"error": "…"}`.
+- La pantalla lo usa siempre: el bocadillo se va escribiendo y, en voz, cada frase empieza a sonar en cuanto llega.
 ## ¿Permitido?
 
 Reglas fijas, en `src/ia/tutor/permitido.ts`, antes del RAG y de Gemini. Si una pregunta se rechaza, la respuesta es fija y no se guarda.

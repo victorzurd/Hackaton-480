@@ -8,7 +8,7 @@ El tutor habla y escucha en castellano con un servicio **local**: el contenedor 
 | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (C++) | Transcribe lo que dice el alumno (modelo `base-q5_1`) | ~60 MB |
 | `voz/servidor.py` | Puente HTTP, solo con la librería estándar de Python | — |
 
-La imagen ocupa unos **500 MB** y en reposo usa unos **15 MB de RAM**.
+La imagen ocupa unos **500 MB**. Los dos modelos se quedan cargados en memoria (Piper como proceso fijo y `whisper-server`), así que usa unos **300 MB de RAM**.
 
 ## Cómo levantarlo
 
@@ -63,8 +63,9 @@ Después ejecuta `docker compose build voz`.
 | Operación | Tiempo |
 |---|---|
 | Arranque del servicio | ~1 s |
-| Generar una frase | 0,5-0,8 s |
-| Transcribir una pregunta corta | ~3 s |
+| Generar una frase | 0,2-0,3 s |
+| Transcribir una pregunta corta | 1-1,6 s |
+| Gemini, hasta la primera frase | 1-8 s: depende de Google y varía mucho |
 
 ## Código
 

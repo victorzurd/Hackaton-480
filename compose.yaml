@@ -45,7 +45,7 @@ services:
       db:
         condition: service_healthy
 
-  # Voz del Tutor IA, local: Piper (habla en castellano) y faster-whisper (transcribe).
+  # Voz del Tutor IA, local: Piper (habla en castellano) y whisper.cpp (transcribe).
   # Sin puertos publicados: solo la usa la API. Ver docs/IA/voz-tutor.md.
   voz:
     build: ./voz

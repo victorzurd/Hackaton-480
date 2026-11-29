@@ -404,6 +404,28 @@ for (const eventName of [
   video.addEventListener(eventName, updateActiveTranscript);
 }
 
+// Poner el vídeo en un punto: lo pide el Tutor IA (enlace «minuto 37:00») o la URL (?t=2220).
+function goToSecond(seconds: number, play: boolean): void {
+  if (player.hidden || !Number.isFinite(seconds) || seconds < 0) return;
+  const seek = () => {
+    video.currentTime = Number.isFinite(video.duration) ? Math.min(seconds, video.duration) : seconds;
+    updateActiveTranscript();
+    if (play) void video.play().catch(() => undefined); // el navegador puede pedir un clic antes
+    player.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+  if (video.readyState >= HTMLMediaElement.HAVE_METADATA) seek();
+  else video.addEventListener("loadedmetadata", seek, { once: true });
+}
+
+document.addEventListener("tutor:ir-al-minuto", (event) => {
+  goToSecond(Number((event as CustomEvent<{ segundos?: number }>).detail?.segundos), true);
+});
+
+const startAt = Number(params.get("t"));
+if (params.has("t") && Number.isFinite(startAt)) {
+  video.addEventListener("loadedmetadata", () => goToSecond(startAt, true), { once: true });
+}
+
 if (preview) {
   renderLesson(DEMO_LESSON, 5);
 } else {

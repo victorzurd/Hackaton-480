@@ -22,8 +22,11 @@ export const MAX_GENERACIONES_POR_HORA = 3; // por alumno: cada una gasta Gemini
 
 const ES_ID = /^[1-9]\d{0,18}$/;
 
-type Contenido = { titulo: string; tipo: string; con_transcripcion: boolean };
-type FilaPodcast = { id: string; titulo: string; url_audio: string | null; duracion_segundos: number | null; estado: string };
+type Contenido = { titulo: string; tipo: string; con_transcripcion: boolean; portada_url: string | null };
+type FilaPodcast = {
+  id: string; titulo: string; guion: string | null; url_audio: string | null;
+  duracion_segundos: number | null; estado: string;
+};
 
 function crearLimitador(maximo: number, ventanaMs: number) {
   const envios = new Map<string, number[]>();
@@ -53,13 +56,14 @@ export function createPodcastsRouter({ db, jwtSecret, ...opciones }: PodcastsDep
 
   async function buscarContenido(contenidoId: string, alumnoId: string): Promise<Contenido | undefined> {
     const { rows } = await db.query<Contenido>(
-      `SELECT c.titulo, c.tipo,
-              EXISTS (SELECT 1 FROM academy.transcripciones t WHERE t.contenido_id = c.id) AS con_transcripcion
-       FROM academy.contenidos c
-       JOIN academy.modulos m ON m.id = c.modulo_id
+      `SELECT contenido.titulo, contenido.tipo, curso.portada_url,
+              EXISTS (SELECT 1 FROM academy.transcripciones t WHERE t.contenido_id = contenido.id) AS con_transcripcion
+       FROM academy.contenidos contenido
+       JOIN academy.modulos modulo ON modulo.id = contenido.modulo_id
+       JOIN academy.cursos curso ON curso.id = modulo.curso_id
        JOIN academy.matriculas ma
-         ON ma.curso_id = m.curso_id AND ma.alumno_id = $2 AND ma.estado <> 'cancelado'
-       WHERE c.id = $1 AND c.disponible`,
+         ON ma.curso_id = modulo.curso_id AND ma.alumno_id = $2 AND ma.estado <> 'cancelado'
+       WHERE contenido.id = $1 AND contenido.disponible`,
       [contenidoId, alumnoId],
     );
     return rows[0];
@@ -67,14 +71,18 @@ export function createPodcastsRouter({ db, jwtSecret, ...opciones }: PodcastsDep
 
   async function estado(contenidoId: string, contenido: Contenido) {
     const { rows } = await db.query<FilaPodcast>(
-      `SELECT id::text, titulo, url_audio, duracion_segundos, estado
+      `SELECT id::text, titulo, guion, url_audio, duracion_segundos, estado
        FROM academy.podcasts WHERE contenido_origen_id = $1`,
       [contenidoId],
     );
     const fila = rows[0];
     if (!fila) return { estado: "no_generado", puedeGenerarse: contenido.con_transcripcion };
     if (fila.estado === "disponible") {
-      return { estado: "disponible", titulo: fila.titulo, url: fila.url_audio, duracionSegundos: fila.duracion_segundos };
+      return {
+        estado: "disponible", titulo: fila.titulo, url: fila.url_audio,
+        duracionSegundos: fila.duracion_segundos, guion: fila.guion,
+        portadaUrl: contenido.portada_url,
+      };
     }
     if (fila.estado === "generando" && enCurso.has(contenidoId)) return { estado: "generando" };
     return { estado: "error", puedeGenerarse: contenido.con_transcripcion };

@@ -17,6 +17,7 @@ type LessonDetails = {
   moduloTitulo: string;
   videoUrl: string | null;
   duracionSegundos: number | null;
+  progreso?: { ultimoSegundoVisto: number; porcentaje: number } | null;
   transcripcion: LessonTranscript | null;
 };
 
@@ -54,7 +55,8 @@ const eyebrow = document.querySelector<HTMLParagraphElement>("#lesson-eyebrow")!
 const title = document.querySelector<HTMLHeadingElement>("#lesson-title")!;
 const duration = document.querySelector<HTMLParagraphElement>("#lesson-duration")!;
 const back = document.querySelector<HTMLAnchorElement>("#lesson-back")!;
-const mediaStatus = document.querySelector<HTMLParagraphElement>("#lesson-media-status")!;
+const mediaStatus = document.querySelector<HTMLElement>("#lesson-media-status")!;
+const progressStatus = document.querySelector<HTMLParagraphElement>("#lesson-progress-status")!;
 const player = document.querySelector<HTMLDivElement>("#lesson-player")!;
 const video = document.querySelector<HTMLVideoElement>("#lesson-video")!;
 const navigation = document.querySelector<HTMLElement>("#lesson-navigation")!;
@@ -73,6 +75,11 @@ const videoTestLink = document.querySelector<HTMLAnchorElement>("#video-test-lin
 
 let transcriptFragments: TranscriptFragment[] = [];
 let activeTranscriptIndex: number | null = null;
+let currentVideoSource: string | null = null;
+let progressToken: string | null = null;
+let savedProgressSecond = 0;
+let lastProgressSent = 0;
+let resumeApplied = false;
 
 const DEMO_LESSON: LessonDetails = {
   contenidoId: "preview",
@@ -80,6 +87,7 @@ const DEMO_LESSON: LessonDetails = {
   moduloTitulo: "Ciberseguridad",
   videoUrl: "https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4",
   duracionSegundos: null,
+  progreso: null,
   transcripcion: {
     idioma: "es",
     fragmentos: [],
@@ -218,6 +226,13 @@ function renderLesson(lesson: LessonDetails, lessonNumber?: number): void {
     duration.hidden = true;
   }
   back.href = courseId ? itineraryUrl(courseId) : "/cursos.html";
+  currentVideoSource = null;
+  savedProgressSecond = Math.max(0, Math.floor(lesson.progreso?.ultimoSegundoVisto ?? 0));
+  lastProgressSent = savedProgressSecond;
+  resumeApplied = savedProgressSecond <= 0;
+  setProgressStatus(savedProgressSecond > 0
+    ? `Tu avance está guardado · ${formatVideoTime(savedProgressSecond)}`
+    : "", savedProgressSecond > 0);
   videoTestEntry.hidden = !lesson.videoUrl;
   if (courseId && lesson.contenidoId !== "preview") {
     const testUrl = new URL("/test.html", window.location.origin);
@@ -234,12 +249,13 @@ function renderLesson(lesson: LessonDetails, lessonNumber?: number): void {
       if (videoUrl.protocol !== "http:" && videoUrl.protocol !== "https:") {
         throw new Error("URL de vídeo no permitida");
       }
-      video.src = videoUrl.href;
+      currentVideoSource = videoUrl.href;
+      video.src = currentVideoSource;
       player.hidden = false;
       mediaStatus.hidden = true;
       video.load();
     } catch {
-      showUnavailableVideo("La dirección del vídeo no es válida.");
+      showUnavailableVideo("La dirección del vídeo no es válida.", false);
     }
   } else {
     showUnavailableVideo("El vídeo de esta lección todavía no está disponible.");
@@ -261,15 +277,81 @@ transcriptText.addEventListener("click", (event) => {
   updateActiveTranscript();
 });
 
-function showUnavailableVideo(message: string): void {
+function showUnavailableVideo(message: string, retryable = Boolean(currentVideoSource)): void {
+  const savedAt = savedProgressSecond;
   video.removeAttribute("src");
   player.hidden = true;
   transcriptText.querySelectorAll<HTMLButtonElement>(".lesson-transcript__fragment")
     .forEach((row) => {
       row.disabled = true;
     });
-  mediaStatus.textContent = message;
+  const copy = document.createElement("p");
+  copy.textContent = savedAt > 0
+    ? `${message} Tu avance quedó guardado hasta ${formatVideoTime(savedAt)}.`
+    : `${message} Puedes volver al itinerario cuando quieras.`;
+  const actions = document.createElement("div");
+  actions.className = "lesson-media-status__actions";
+  if (retryable && currentVideoSource) {
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "button button--primary";
+    retry.textContent = "Reintentar";
+    retry.addEventListener("click", () => {
+      mediaStatus.hidden = true;
+      player.hidden = false;
+      resumeApplied = false;
+      video.src = currentVideoSource!;
+      video.load();
+    });
+    actions.append(retry);
+  }
+  if (courseId) {
+    const itinerary = document.createElement("a");
+    itinerary.className = "button button--secondary";
+    itinerary.href = itineraryUrl(courseId);
+    itinerary.textContent = "Volver al itinerario";
+    actions.append(itinerary);
+  }
+  mediaStatus.replaceChildren(copy, actions);
   mediaStatus.hidden = false;
+}
+
+function formatVideoTime(seconds: number): string {
+  const minutes = Math.floor(seconds / 60);
+  return `${String(minutes).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function setProgressStatus(message: string, saved = false): void {
+  progressStatus.textContent = message;
+  progressStatus.hidden = !message;
+  progressStatus.classList.toggle("is-saved", saved);
+}
+
+async function saveVideoProgress(keepalive = false): Promise<void> {
+  if (preview || !courseId || !contentId || !progressToken || !Number.isFinite(video.currentTime)) return;
+  const second = Math.max(0, Math.floor(video.currentTime));
+  if (second === 0 || second === lastProgressSent) return;
+  lastProgressSent = second;
+  try {
+    const response = await fetch(
+      `/api/courses/${encodeURIComponent(courseId)}/lessons/${encodeURIComponent(contentId)}/progress`,
+      {
+        method: "PUT",
+        headers: { Authorization: `Bearer ${progressToken}`, "Content-Type": "application/json" },
+        body: JSON.stringify({ segundo: second }),
+        ...(keepalive ? { keepalive: true } : {}),
+      },
+    );
+    if (!response.ok) throw new Error("avance");
+    const result = await response.json().catch(() => ({})) as { ultimoSegundoVisto?: number };
+    savedProgressSecond = Number.isInteger(result.ultimoSegundoVisto) ? result.ultimoSegundoVisto! : second;
+    setProgressStatus(`Tu avance está guardado · ${formatVideoTime(savedProgressSecond)}`, true);
+  } catch {
+    lastProgressSent = Math.min(lastProgressSent, savedProgressSecond);
+    setProgressStatus(savedProgressSecond > 0
+      ? `Sin conexión. Tu último avance guardado es ${formatVideoTime(savedProgressSecond)}.`
+      : "Sin conexión. El avance se guardará cuando vuelva la conexión.");
+  }
 }
 
 function setNavigationStatus(message: string): void {
@@ -333,6 +415,7 @@ async function loadRealLesson(): Promise<void> {
     setError("Necesitas iniciar sesión para ver esta lección.", { expired: true });
     return;
   }
+  progressToken = token;
 
   let response: Response;
   try {
@@ -402,14 +485,28 @@ async function loadRealLesson(): Promise<void> {
   }
 }
 
+video.addEventListener("loadedmetadata", () => {
+  if (!resumeApplied && savedProgressSecond > 0 &&
+      (!Number.isFinite(video.duration) || savedProgressSecond < video.duration - 2)) {
+    video.currentTime = savedProgressSecond;
+  }
+  resumeApplied = true;
+});
+video.addEventListener("timeupdate", () => {
+  updateActiveTranscript();
+  if (Math.abs(Math.floor(video.currentTime) - lastProgressSent) >= 15) void saveVideoProgress();
+});
+video.addEventListener("pause", () => void saveVideoProgress());
+video.addEventListener("seeked", () => void saveVideoProgress());
+window.addEventListener("pagehide", () => void saveVideoProgress(true));
 video.addEventListener("error", () => {
-  showUnavailableVideo("No se pudo reproducir el vídeo. Puede que la fuente no esté disponible.");
+  void saveVideoProgress(true);
+  showUnavailableVideo("La conexión va lenta o no se pudo cargar el vídeo.");
 });
 
 for (const eventName of [
   "loadedmetadata",
   "durationchange",
-  "timeupdate",
   "play",
   "pause",
   "seeking",

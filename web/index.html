@@ -21,21 +21,18 @@
     <main class="page-main">
       <div class="auth-shell">
         <aside class="auth-story" aria-label="Sobre 480 Academy">
-          <div class="auth-story__brand"><span class="auth-story__plus" aria-hidden="true">+</span> APRENDER, CONECTAR, AVANZAR</div>
+          <div class="auth-story__brand">
+            <img class="auth-story__logo" src="/assets/logo_480.svg" alt="480 Academy" />
+          </div>
           <div class="auth-story__art" aria-hidden="true">
-            <span class="auth-story__orbit auth-story__orbit--one"></span>
-            <span class="auth-story__orbit auth-story__orbit--two"></span>
-            <span class="auth-story__orbit auth-story__orbit--three"></span>
-            <span class="auth-story__spark auth-story__spark--one">+</span>
-            <span class="auth-story__spark auth-story__spark--two">+</span>
-            <span class="auth-story__dot"></span>
+            <img class="auth-story__mascot" src="/assets/tutor-reposo.png" alt="" />
+            <span class="auth-story__spark auth-story__spark--one">✳</span>
+            <span class="auth-story__spark auth-story__spark--two">✳</span>
           </div>
           <div class="auth-story__message">
-            <p class="auth-story__eyebrow">480 ACADEMY</p>
-            <h2>El futuro se aprende.<br />Empieza contigo.</h2>
-            <p>Formación práctica, nuevas ideas y un tutor que te acompaña a tu ritmo.</p>
+            <h2>Tu siguiente gran paso empieza contigo.</h2>
+            <p>Aprende a tu ritmo, con apoyo en cada paso.</p>
           </div>
-          <div class="auth-story__footer"><span>Aprende.</span><span>Conecta.</span><span>Avanza.</span></div>
         </aside>
         <section class="auth-panel" aria-labelledby="auth-title">
           <div class="auth-heading">
@@ -75,8 +72,10 @@
                   inputmode="email"
                   maxlength="255"
                   placeholder="nombre@ejemplo.com"
+                  aria-describedby="login-email-error"
                   required
                 />
+                <p id="login-email-error" class="field-error" role="alert" hidden></p>
               </div>
               <div class="field">
                 <label for="login-password">Contraseña</label>
@@ -87,6 +86,7 @@
                     type="password"
                     autocomplete="current-password"
                     maxlength="128"
+                    aria-describedby="login-password-error"
                     required
                   />
                   <button
@@ -99,6 +99,7 @@
                     Mostrar
                   </button>
                 </div>
+                <p id="login-password-error" class="field-error" role="alert" hidden></p>
               </div>
               <p class="form-message" id="login-message" role="alert" hidden></p>
               <button class="button button--primary" id="login-submit" type="submit">
@@ -141,8 +142,10 @@
                   autocomplete="name"
                   maxlength="250"
                   placeholder="Tu nombre y apellidos"
+                  aria-describedby="register-name-error"
                   required
                 />
+                <p id="register-name-error" class="field-error" role="alert" hidden></p>
               </div>
               <div class="field">
                 <label for="register-email">Correo electrónico</label>
@@ -154,8 +157,10 @@
                   inputmode="email"
                   maxlength="255"
                   placeholder="nombre@ejemplo.com"
+                  aria-describedby="register-email-error"
                   required
                 />
+                <p id="register-email-error" class="field-error" role="alert" hidden></p>
               </div>
               <div class="field">
                 <label for="register-password">Contraseña</label>
@@ -167,7 +172,7 @@
                     autocomplete="new-password"
                     minlength="12"
                     maxlength="128"
-                    aria-describedby="password-hint"
+                    aria-describedby="password-hint register-password-error"
                     required
                   />
                   <button
@@ -181,6 +186,7 @@
                   </button>
                 </div>
                 <p class="field-hint" id="password-hint">Usa al menos 12 caracteres.</p>
+                <p id="register-password-error" class="field-error" role="alert" hidden></p>
               </div>
               <p class="form-message" id="register-step-one-message" role="alert" hidden></p>
               <button class="button button--primary" type="submit">
@@ -200,44 +206,32 @@
                   max="120"
                   step="1"
                   placeholder="Por ejemplo, 17"
-                  aria-describedby="age-hint"
+                  aria-describedby="age-hint register-age-error"
                   required
                 />
                 <p class="field-hint" id="age-hint">
-                  La necesitamos para aplicar las condiciones de acceso a la bolsa de trabajo.
+                  La edad se declara al registrarte y no se verifica documentalmente.
                 </p>
+                <p id="register-age-error" class="field-error" role="alert" hidden></p>
               </div>
-              <div id="employment-option" class="choice-panel" hidden>
-                <label class="check-row" for="register-employment">
-                  <input id="register-employment" name="bolsaTrabajo" type="checkbox" />
-                  <span>
-                    <span class="check-row__title">Quiero entrar en la bolsa de trabajo</span>
-                    <span class="check-row__copy">
-                      Es opcional. Tu preferencia no se envía al tutor de IA.
-                    </span>
-                  </span>
-                </label>
-              </div>
-              <p id="employment-age-note" class="field-hint">
-                La bolsa de trabajo está disponible para personas de 18 años o más.
-              </p>
               <div class="choice-panel choice-panel--consent">
                 <label class="check-row" for="register-consent">
                   <input
                     id="register-consent"
                     name="consentimientoDatos"
                     type="checkbox"
+                    aria-describedby="register-consent-error"
                     required
                   />
                   <span>
-                    <span class="check-row__title">Acepto el tratamiento de mis datos</span>
+                    <span class="check-row__title">He leído y acepto el uso de datos para personalizar mi aprendizaje</span>
                     <span class="check-row__copy">
-                      Usaremos tu nombre, correo y edad para gestionar tu cuenta y tu experiencia de aprendizaje.
-                      Tu contraseña se guarda como un hash y no se envía a la IA.
+                      Tus respuestas ayudan a adaptar el itinerario. El correo y la contraseña no se envían al Tutor IA.
                     </span>
                   </span>
                 </label>
               </div>
+              <p id="register-consent-error" class="field-error field-error--standalone" role="alert" hidden></p>
               <p class="form-message" id="register-step-two-message" role="alert" hidden></p>
               <div class="form-actions">
                 <button class="button button--secondary" id="back-to-step-one" type="button">
@@ -257,8 +251,7 @@
             </p>
           </section>
           <p class="privacy-note" id="privacy-note">
-            Tus datos se utilizan para gestionar tu cuenta y tu experiencia de aprendizaje.
-            La contraseña nunca se envía al tutor de IA.
+            La IA no recibe tu nombre, correo electrónico ni contraseña. Consulta cómo se filtra el contexto antes de enviarlo.
           </p>
         </section>
       </div>

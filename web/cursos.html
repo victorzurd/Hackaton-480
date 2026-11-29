@@ -9,6 +9,7 @@
     <link rel="stylesheet" href="/styles.css" />
     <script type="module" src="/dist/app.js"></script>
     <script type="module" src="/dist/tutor-boton.js"></script>
+    <script type="module" src="/dist/navigation.js"></script>
   </head>
   <body data-page="cursos">
     <header class="topbar">
@@ -26,11 +27,12 @@
             <header class="dashboard-heading">
               <div>
                 <p class="section-kicker">TU ESPACIO DE APRENDIZAJE</p>
-                <h2 id="dashboard-title">Hola.</h2>
+                <h2 id="dashboard-title">Elige tu próximo aprendizaje</h2>
                 <p id="dashboard-copy" class="dashboard-heading__copy">
-                  Explora cursos y continúa con los que ya has empezado.
+                  Explora el catálogo y continúa tu aprendizaje a tu ritmo.
                 </p>
               </div>
+              <img class="dashboard-heading__art" src="/assets/tutor-reposo.png" alt="" />
               <button class="button button--secondary dashboard-logout" type="button" id="logout-button">
                 Cerrar sesión
               </button>
@@ -81,13 +83,31 @@
                   />
                 </label>
               </div>
+              <div id="course-filters" class="course-filters" aria-label="Filtros del catálogo">
+                <div id="course-categories" class="course-categories" role="group" aria-label="Filtrar por categoría"></div>
+                <label class="course-level-filter" for="course-level">
+                  <span class="sr-only">Filtrar por nivel</span>
+                  <select id="course-level" aria-label="Filtrar por nivel">
+                    <option value="">Todos los niveles</option>
+                  </select>
+                </label>
+              </div>
               <p id="course-status" class="course-status" role="status" aria-live="polite"></p>
+              <div id="course-loading-skeleton" class="course-loading-skeleton" hidden aria-hidden="true">
+                <div class="course-loading-skeleton__heading"><span></span><span></span></div>
+                <div class="course-loading-skeleton__cards">
+                  <div class="course-loading-skeleton__card"><span></span><i></i><i></i></div>
+                  <div class="course-loading-skeleton__card"><span></span><i></i><i></i></div>
+                  <div class="course-loading-skeleton__card"><span></span><i></i><i></i></div>
+                </div>
+              </div>
               <div id="course-list" class="course-grid" aria-busy="false"></div>
             </section>
           </section>
         </section>
       </div>
     </main>
+    <nav class="app-nav-bottom" aria-label="Navegación principal en móvil"></nav>
     <footer class="page-footer">
       <span>480 Academy</span>
       <span>Aprende a tu ritmo.</span>

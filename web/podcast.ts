@@ -8,7 +8,10 @@
 type EstadoPodcast =
   | { estado: "no_generado" | "error"; puedeGenerarse: boolean }
   | { estado: "generando" }
-  | { estado: "disponible"; titulo: string; url: string; duracionSegundos: number | null }
+  | {
+      estado: "disponible"; titulo: string; url: string; duracionSegundos: number | null;
+      guion: string | null; portadaUrl: string | null;
+    }
   | { estado: "sin_acceso" };
 
 const ES_ID = /^[1-9]\d{0,18}$/;
@@ -151,7 +154,23 @@ function elemento<K extends keyof HTMLElementTagNameMap>(etiqueta: K, clase: str
   return nodo;
 }
 
-function reproductor(datos: { titulo: string; url: string; duracionSegundos: number | null }): HTMLElement {
+function portadaSegura(url: string | null): string {
+  const fallback = "/assets/podcast-python.jpg";
+  if (!url) return fallback;
+  try {
+    const parsed = new URL(url, window.location.origin);
+    return parsed.origin === window.location.origin && parsed.pathname.startsWith("/assets/")
+      ? `${parsed.pathname}${parsed.search}`
+      : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function reproductor(datos: {
+  titulo: string; url: string; duracionSegundos: number | null;
+  guion: string | null; portadaUrl: string | null;
+}): HTMLElement {
   const audio = new Audio();
   audio.preload = "metadata";
   audio.src = datos.url;
@@ -162,6 +181,10 @@ function reproductor(datos: { titulo: string; url: string; duracionSegundos: num
 
   // Portada: los dos presentadores y el título.
   const portada = elemento("div", "podcast-player__cover");
+  const imagenPortada = elemento("img", "podcast-player__cover-image");
+  imagenPortada.src = portadaSegura(datos.portadaUrl);
+  imagenPortada.alt = "";
+  imagenPortada.setAttribute("aria-hidden", "true");
   const presentadores = elemento("div", "podcast-player__hosts");
   for (const [inicial, nombre] of [["L", "Lucía"], ["M", "Mario"]]) {
     const avatar = elemento("span", `podcast-player__avatar podcast-player__avatar--${inicial.toLowerCase()}`, inicial);
@@ -177,7 +200,7 @@ function reproductor(datos: { titulo: string; url: string; duracionSegundos: num
     elemento("p", "podcast-player__title", datos.titulo),
     elemento("p", "podcast-player__meta", `Con Lucía y Mario${total ? ` · ${duracion(total)}` : ""}`),
   );
-  portada.append(presentadores, info, ondas);
+  portada.append(imagenPortada, presentadores, info, ondas);
 
   // Barra de progreso.
   const barra = elemento("input", "podcast-player__seek");
@@ -223,6 +246,24 @@ function reproductor(datos: { titulo: string; url: string; duracionSegundos: num
   controles.append(velocidad, centro, descargar);
 
   caja.append(portada, barra, tiempos, controles);
+  if (datos.guion?.trim()) {
+    const transcripcion = elemento("details", "podcast-transcript");
+    const encabezado = elemento("summary", "", "Transcripción del pódcast");
+    const texto = elemento("div", "podcast-transcript__body");
+    for (const linea of datos.guion.split(/\r?\n/).map((item) => item.trim()).filter(Boolean)) {
+      const parrafo = elemento("p", "podcast-transcript__line");
+      const separador = linea.indexOf(":");
+      if (separador > 0 && separador < 30) {
+        const presentador = elemento("strong", "podcast-transcript__speaker", linea.slice(0, separador));
+        parrafo.append(presentador, document.createTextNode(` ${linea.slice(separador + 1).trim()}`));
+      } else {
+        parrafo.textContent = linea;
+      }
+      texto.append(parrafo);
+    }
+    transcripcion.append(encabezado, texto);
+    caja.append(transcripcion);
+  }
 
   // --- Comportamiento ---
   const pintarTiempo = () => {
@@ -309,8 +350,8 @@ function pintar(tarjeta: HTMLElement, datos: EstadoPodcast & { error?: string })
   const cuerpo = tarjeta.querySelector<HTMLElement>(".lesson-podcast__body")!;
   window.clearTimeout(consulta);
 
-  if (datos.estado === "sin_acceso" || (datos.estado === "no_generado" && !datos.puedeGenerarse)) {
-    tarjeta.hidden = true; // sin sesión, sin matrícula o vídeo sin transcripción
+  if (datos.estado === "sin_acceso") {
+    tarjeta.hidden = true; // sin sesión o sin matrícula
     return;
   }
   tarjeta.hidden = false;
@@ -330,6 +371,15 @@ function pintar(tarjeta: HTMLElement, datos: EstadoPodcast & { error?: string })
     progreso.append(puntos, "Creando el pódcast: escribiendo el guion y grabando las voces. Suele tardar alrededor de un minuto.");
     cuerpo.replaceChildren(progreso);
     consulta = window.setTimeout(() => void actualizar(tarjeta, "GET"), CADA_MS);
+    return;
+  }
+
+  if (datos.estado === "no_generado" && !datos.puedeGenerarse) {
+    const aviso = document.createElement("p");
+    aviso.className = "lesson-podcast__unavailable";
+    aviso.setAttribute("role", "status");
+    aviso.textContent = "Este vídeo todavía no tiene una transcripción disponible para preparar una versión de audio. Puedes seguir con la lección en vídeo.";
+    cuerpo.replaceChildren(aviso);
     return;
   }
 

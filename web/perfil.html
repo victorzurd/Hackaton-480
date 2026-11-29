@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f5f6f3" />
+    <meta name="description" content="Consulta tu perfil y el progreso real de tus cursos en 480 Academy." />
+    <title>Perfil · 480 Academy</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="module" src="/dist/navigation.js"></script>
+    <script type="module" src="/dist/perfil.js"></script>
+    <script type="module" src="/dist/tutor-boton.js"></script>
+  </head>
+  <body data-page="perfil">
+    <header class="topbar">
+      <div class="topbar__inner">
+        <a class="wordmark" href="/cursos.html" aria-label="480 Academy, inicio">
+          <span class="wordmark__mark" aria-hidden="true"><img src="/assets/logo_480.svg" alt="" /></span>
+          <span class="wordmark__academy">Academy</span>
+        </a>
+        <span class="topbar__context">Tu perfil</span>
+      </div>
+    </header>
+    <main class="page-main profile-main">
+      <header class="profile-heading">
+        <div>
+          <p class="section-kicker">TU ESPACIO PERSONAL</p>
+          <h1 id="profile-name">Tu perfil</h1>
+          <p id="profile-intro">Consulta tu progreso y continúa aprendiendo a tu ritmo.</p>
+        </div>
+        <div class="profile-heading__actions">
+          <a class="button button--secondary" href="/cursos.html">Explorar cursos</a>
+          <button id="profile-logout" class="button button--secondary" type="button">Cerrar sesión</button>
+        </div>
+      </header>
+      <p id="profile-status" class="profile-status" role="status" aria-live="polite">Cargando tu perfil…</p>
+      <div class="profile-layout">
+        <section class="profile-courses" aria-labelledby="profile-courses-title">
+          <div class="profile-section-heading">
+            <div>
+              <p class="section-kicker">APRENDIZAJE</p>
+              <h2 id="profile-courses-title">Tus cursos</h2>
+            </div>
+            <span id="profile-course-count" class="profile-course-count"></span>
+          </div>
+          <div id="profile-course-list" class="profile-course-list"></div>
+        </section>
+        <aside class="profile-account" aria-labelledby="profile-account-title">
+          <p class="section-kicker">CUENTA</p>
+          <h2 id="profile-account-title">Tus datos</h2>
+          <dl>
+            <div><dt>Correo</dt><dd id="profile-email"></dd></div>
+            <div><dt>Edad</dt><dd id="profile-age"></dd></div>
+          </dl>
+          <a class="profile-account__link" href="/privacidad.html">Privacidad de IA y voz <span aria-hidden="true">→</span></a>
+          <p class="profile-account__note">La edad es la que declaraste al registrarte; no se ha verificado.</p>
+        </aside>
+      </div>
+    </main>
+    <nav class="app-nav-bottom" aria-label="Navegación principal en móvil"></nav>
+    <footer class="page-footer">
+      <span>480 Academy</span>
+      <span>Sin clasificaciones ni rankings.</span>
+    </footer>
+  </body>
+</html>

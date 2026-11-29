@@ -4,8 +4,6 @@ import type { Pool } from "pg";
 import { hashPassword, verifyPassword } from "../security/password";
 import { createToken, tokenLifetime, verifyToken } from "../security/token";
 
-const MAYOR_EDAD = 18;
-
 type AuthDependencies = {
   db: Pool;
   jwtSecret: string;
@@ -18,7 +16,6 @@ type UserRow = {
   apellidos: string | null;
   email: string;
   edad: number | null;
-  bolsa_trabajo: boolean;
   password_hash: string;
 };
 
@@ -47,7 +44,6 @@ function publicUser(user: UserRow) {
     nombreCompleto: [user.nombre, user.apellidos].filter(Boolean).join(" "),
     correo: user.email,
     edad: user.edad,
-    bolsaTrabajo: user.bolsa_trabajo,
   };
 }
 
@@ -75,7 +71,6 @@ export function createAuthRouter({ db, jwtSecret, dummyPasswordHash }: AuthDepen
     const password = body?.contrasena;
     const age = body?.edad;
     const dataConsent = body?.consentimientoDatos;
-    const jobPoolOptIn = body?.bolsaTrabajo;
 
     if (!fullName) {
       response.status(400).json({ error: "Escribe tu nombre completo." });
@@ -110,17 +105,6 @@ export function createAuthRouter({ db, jwtSecret, dummyPasswordHash }: AuthDepen
       });
       return;
     }
-    if (jobPoolOptIn !== undefined && typeof jobPoolOptIn !== "boolean") {
-      response.status(400).json({ error: "La preferencia de bolsa de trabajo no es válida." });
-      return;
-    }
-    if (age < MAYOR_EDAD && jobPoolOptIn === true) {
-      response.status(400).json({
-        error: "La bolsa de trabajo está disponible solo para mayores de edad.",
-      });
-      return;
-    }
-
     const [nombre, ...surnameParts] = fullName.split(" ");
     const apellidos = surnameParts.join(" ") || null;
     if (nombre.length > 100 || (apellidos && apellidos.length > 150)) {
@@ -133,10 +117,10 @@ export function createAuthRouter({ db, jwtSecret, dummyPasswordHash }: AuthDepen
       const result = await db.query<UserRow>(
         `INSERT INTO academy.usuarios
            (nombre, apellidos, email, password_hash, edad,
-            consentimiento_datos, fecha_consentimiento_datos, bolsa_trabajo, rol)
-         VALUES ($1, $2, $3, $4, $5, TRUE, CURRENT_TIMESTAMP, $6, 'alumno')
-         RETURNING id::text, nombre, apellidos, email, edad, bolsa_trabajo`,
-        [nombre, apellidos, email, passwordHash, age, jobPoolOptIn === true],
+            consentimiento_datos, fecha_consentimiento_datos, rol)
+         VALUES ($1, $2, $3, $4, $5, TRUE, CURRENT_TIMESTAMP, 'alumno')
+         RETURNING id::text, nombre, apellidos, email, edad`,
+        [nombre, apellidos, email, passwordHash, age],
       );
       const user = result.rows[0];
       response.status(201).json({
@@ -166,7 +150,7 @@ export function createAuthRouter({ db, jwtSecret, dummyPasswordHash }: AuthDepen
 
     try {
       const result = await db.query<UserRow>(
-        `SELECT id::text, nombre, apellidos, email, edad, bolsa_trabajo, password_hash
+        `SELECT id::text, nombre, apellidos, email, edad, password_hash
          FROM academy.usuarios
          WHERE email = $1 AND activo = TRUE AND rol = 'alumno'
          LIMIT 1`,
@@ -204,7 +188,7 @@ export function createAuthRouter({ db, jwtSecret, dummyPasswordHash }: AuthDepen
 
     try {
       const result = await db.query<UserRow>(
-        `SELECT id::text, nombre, apellidos, email, edad, bolsa_trabajo, '' AS password_hash
+        `SELECT id::text, nombre, apellidos, email, edad, '' AS password_hash
          FROM academy.usuarios
          WHERE id = $1 AND activo = TRUE AND rol = 'alumno'
          LIMIT 1`,

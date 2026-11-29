@@ -1,3 +1,6 @@
+import { cambiarEstado, crearMascota, type EstadoMascota } from "./mascota.js";
+import { Locutor, dividirEnFrases } from "./voz-local.js";
+
 type AuthResponse = {
   usuario: {
     nombreCompleto: string;
@@ -16,6 +19,7 @@ type Course = {
   estado?: "activo" | "finalizado";
   progreso?: number;
   evaluacionInicialCompletada?: boolean;
+  cursoSuperado?: boolean;
 };
 
 type CourseListResponse = {
@@ -35,6 +39,7 @@ type ItineraryModule = {
 type ItineraryResponse = {
   curso: { id: string; titulo: string; descripcion: string | null } | null;
   modulos: ItineraryModule[];
+  examenFinal?: { id: string | null; titulo: string | null; disponible: boolean; superado: boolean } | null;
   error?: string;
 };
 type InitialAssessmentQuestion = {
@@ -45,7 +50,7 @@ type InitialAssessmentQuestion = {
 };
 type InitialAssessmentSession = {
   intentoId: string;
-  evaluacion: { id: string; titulo: string; descripcion: string | null; totalPreguntas: number };
+  evaluacion: { id: string; titulo: string; descripcion?: string | null; totalPreguntas?: number };
   preguntas: InitialAssessmentQuestion[];
 };
 
@@ -84,6 +89,7 @@ const byId = <T extends HTMLElement>(id: string): T => {
     "mode-login", "mode-register", "login-submit", "back-to-step-one",
     "register-submit", "logout-button", "itinerary-back", "assessment-exit",
     "assessment-view-itinerary", "assessment-retry", "assessment-previous", "assessment-next",
+    "assessment-read-question", "assessment-write-toggle",
   ]);
   const tag = formIds.has(id) ? "form" : inputIds.has(id) ? "input" : buttonIds.has(id) ? "button" : "div";
   const placeholder = document.createElement(tag);
@@ -154,6 +160,84 @@ const assessmentMasteredList = byId<HTMLUListElement>("assessment-mastered-list"
 const assessmentExit = byId<HTMLButtonElement>("assessment-exit");
 const assessmentViewItinerary = byId<HTMLButtonElement>("assessment-view-itinerary");
 const assessmentRetry = byId<HTMLButtonElement>("assessment-retry");
+const assessmentHostMascot = byId<HTMLElement>("assessment-host-mascot");
+const assessmentHostMessage = byId<HTMLElement>("assessment-host-message");
+const assessmentHostState = byId<HTMLElement>("assessment-host-state");
+const assessmentReadQuestion = byId<HTMLButtonElement>("assessment-read-question");
+const assessmentCompleteMascot = byId<HTMLElement>("assessment-complete-mascot");
+const assessmentCompleteMessage = byId<HTMLElement>("assessment-complete-message");
+const assessmentMascotFace = crearMascota("assessment-host__face");
+const assessmentCompleteMascotFace = crearMascota("assessment-host__face");
+assessmentHostMascot.append(assessmentMascotFace);
+assessmentCompleteMascot.append(assessmentCompleteMascotFace);
+assessmentReadQuestion.hidden = typeof Audio === "undefined";
+
+function setAssessmentMascotState(state: EstadoMascota): void {
+  cambiarEstado(assessmentMascotFace, state);
+  cambiarEstado(assessmentCompleteMascotFace, state);
+  assessmentHostState.textContent = ({
+    reposo: "Te escucho cuando quieras responder",
+    escuchando: "Te estoy escuchando…",
+    pensando: activeAssessmentKind === "final" ? "Estoy revisando tus respuestas…" : "Estoy preparando tu recorrido…",
+    hablando: "Te estoy haciendo la pregunta…",
+  } satisfies Record<EstadoMascota, string>)[state];
+}
+
+const assessmentLocutor = new Locutor(async (frase) => {
+  if (!accessToken) throw new Error("Sesión no disponible");
+  const response = await fetch("/api/tutor/voz/hablar", {
+    method: "POST",
+    headers: { Authorization: "Bearer " + accessToken, "Content-Type": "application/json" },
+    body: JSON.stringify({ texto: frase }),
+  });
+  if (!response.ok) throw new Error("voz " + response.status);
+  return response.blob();
+});
+let assessmentVoiceServerAvailable: boolean | null = null;
+let assessmentVoiceToken: string | null = null;
+let assessmentSpeechTurn = 0;
+
+function stopAssessmentSpeech(): void {
+  assessmentSpeechTurn++;
+  assessmentLocutor.callar();
+  window.speechSynthesis?.cancel();
+}
+
+async function readAssessmentQuestion(): Promise<void> {
+  const question = activeAssessment?.preguntas[activeAssessmentQuestionIndex];
+  if (!question) return;
+  const turn = ++assessmentSpeechTurn;
+  assessmentLocutor.callar();
+  window.speechSynthesis?.cancel();
+  const text = question.contenidoTitulo + ". " + (question.estimulo?.codigo ? "Observa el ejemplo. " : "") + question.enunciado;
+  if (accessToken && assessmentVoiceToken !== accessToken) {
+    assessmentVoiceToken = accessToken;
+    assessmentVoiceServerAvailable = null;
+  }
+  if (accessToken && assessmentVoiceServerAvailable === null) {
+    try {
+      const response = await fetch("/api/tutor/voz", { headers: { Authorization: "Bearer " + accessToken } });
+      const payload = await response.json().catch(() => ({})) as { disponible?: boolean };
+      if (turn !== assessmentSpeechTurn) return;
+      assessmentVoiceServerAvailable = response.ok && payload.disponible === true;
+    } catch {
+      if (turn !== assessmentSpeechTurn) return;
+      assessmentVoiceServerAvailable = false;
+    }
+  }
+  if (turn !== assessmentSpeechTurn) return;
+  if (!assessmentVoiceServerAvailable) {
+    setAssessmentMascotState("reposo");
+    assessmentHostMessage.textContent = "Ahora mismo no está disponible mi voz. Puedes leer la pregunta en pantalla.";
+    return;
+  }
+  const completed = await assessmentLocutor.leer(dividirEnFrases(text), () => setAssessmentMascotState("hablando"));
+  if (turn !== assessmentSpeechTurn) return;
+  setAssessmentMascotState("reposo");
+  if (!completed) assessmentHostMessage.textContent = "No he podido reproducir la pregunta. Puedes leerla en pantalla e intentarlo de nuevo.";
+}
+
+assessmentReadQuestion.addEventListener("click", readAssessmentQuestion);
 
 let accessToken: string | null = null;
 let activeCourseTab: CourseTab = "available";
@@ -162,6 +246,7 @@ let activeCourseRequest: AbortController | null = null;
 let renderedCourseListKey = "";
 let activeAssessmentCourse: Course | null = null;
 let activeAssessment: InitialAssessmentSession | null = null;
+let activeAssessmentKind: "inicial" | "final" = "inicial";
 let activeAssessmentQuestionIndex = 0;
 const pendingAssessmentAnswers = new Map<string, Promise<void>>();
 let assessmentSaveTimer: number | undefined;
@@ -397,7 +482,14 @@ function renderCourse(course: Course): HTMLElement {
   meta.textContent = `${course.modulos} ${course.modulos === 1 ? "módulo" : "módulos"} · ${course.videos} ${course.videos === 1 ? "vídeo" : "vídeos"}`;
 
   card.append(top, title, description, meta);
-  if (activeCourseTab === "enrolled") {
+  const completedCourse = activeCourseTab === "enrolled" && (course.cursoSuperado === true || course.estado === "finalizado");
+  if (completedCourse) {
+    const completed = document.createElement("p");
+    completed.className = "course-completed";
+    completed.setAttribute("role", "status");
+    completed.textContent = "✓ Curso completo";
+    card.append(completed);
+  } else if (activeCourseTab === "enrolled") {
     const percent = Math.max(0, Math.min(100, course.progreso ?? 0));
     const progress = document.createElement("div");
     progress.className = "course-progress";
@@ -419,16 +511,20 @@ function renderCourse(course: Course): HTMLElement {
     fill.style.width = `${percent}%`;
     track.append(fill);
     progress.append(progressHeading, track);
+    card.append(progress);
+  }
+  if (activeCourseTab === "enrolled") {
     const open = document.createElement("button");
     open.type = "button";
     open.className = "button button--primary course-card__action";
-    open.textContent = course.evaluacionInicialCompletada ? "Ver mi itinerario" : "Completar examen inicial";
-    open.setAttribute("aria-label", `${course.evaluacionInicialCompletada ? "Ver mi itinerario" : "Completar examen inicial"} de ${course.titulo}`);
+    const canOpenItinerary = completedCourse || course.evaluacionInicialCompletada;
+    open.textContent = canOpenItinerary ? "Ver mi itinerario" : "Completar examen inicial";
+    open.setAttribute("aria-label", `${canOpenItinerary ? "Ver mi itinerario" : "Completar examen inicial"} de ${course.titulo}`);
     open.addEventListener("click", () => goToCourse(
       course,
-      course.evaluacionInicialCompletada ? "itinerary" : "assessment",
+      canOpenItinerary ? "itinerary" : "assessment",
     ));
-    card.append(progress, open);
+    card.append(open);
   } else {
     const enroll = document.createElement("button");
     enroll.type = "button";
@@ -459,18 +555,25 @@ function renderAssessmentQuestion(): void {
   const total = activeAssessment.preguntas.length;
   const current = activeAssessmentQuestionIndex + 1;
   const percent = Math.round((current / total) * 100);
-  assessmentStepLabel.textContent = `Contenido ${current} de ${total}`;
+  assessmentStepLabel.textContent = `${activeAssessmentKind === "final" ? "Pregunta" : "Contenido"} ${current} de ${total}`;
   assessmentStepPercent.textContent = `${percent}%`;
   assessmentProgressTrack.setAttribute("aria-valuenow", String(percent));
   assessmentProgressFill.style.width = `${percent}%`;
   assessmentQuestion.replaceChildren();
   assessmentMessage.textContent = "";
   assessmentMessage.setAttribute("role", "status");
+  stopAssessmentSpeech();
+  setAssessmentMascotState("reposo");
+  assessmentHostMessage.textContent = activeAssessmentKind === "final"
+    ? `${question.contenidoTitulo}. Cuéntame con tus palabras: ${question.enunciado}`
+    : question.enunciado;
+  assessmentReadQuestion.disabled = false;
   assessmentRetry.hidden = true;
 
   if (activeVoiceRecognition) {
     activeVoiceRecognition.stop();
     activeVoiceRecognition = null;
+    setAssessmentMascotState("reposo");
   }
   const card = document.createElement("article");
   card.className = "assessment-question__card";
@@ -483,10 +586,11 @@ function renderAssessmentQuestion(): void {
   context.append(moduleLabel, contentLabel);
   const promptLabel = document.createElement("p");
   promptLabel.className = "assessment-question__eyebrow";
-  promptLabel.textContent = question.estimulo?.codigo ? "OBSERVA EL EJEMPLO" : "PREGUNTA ABIERTA";
-  card.append(context, promptLabel);
+  promptLabel.textContent = question.estimulo?.codigo ? "EJEMPLO PARA CONVERSAR" : "RESPONDE CON TUS PALABRAS";
+  card.append(context);
 
   if (question.estimulo?.codigo) {
+    card.append(promptLabel);
     const code = document.createElement("pre");
     code.className = "assessment-stimulus";
     const codeText = document.createElement("code");
@@ -501,14 +605,10 @@ function renderAssessmentQuestion(): void {
     }
   }
 
-  const prompt = document.createElement("h4");
-  prompt.className = "assessment-question__prompt";
-  prompt.textContent = question.enunciado;
-  card.append(prompt);
   const responseLabel = document.createElement("label");
   responseLabel.className = "assessment-response__label";
   responseLabel.htmlFor = `assessment-answer-${question.id}`;
-  responseLabel.textContent = "O, si prefieres, escríbelo con tus palabras";
+  responseLabel.textContent = "Tu respuesta escrita";
   const textarea = document.createElement("textarea");
   textarea.id = responseLabel.htmlFor;
   textarea.className = "assessment-response";
@@ -518,6 +618,8 @@ function renderAssessmentQuestion(): void {
   textarea.enterKeyHint = "done";
   textarea.placeholder = "Explica lo que sabes. No hace falta que uses palabras técnicas.";
   textarea.value = question.respuesta ?? "";
+  textarea.hidden = true;
+  responseLabel.hidden = true;
   textarea.setAttribute("aria-describedby", "assessment-voice-help");
   textarea.addEventListener("input", () => {
     question.respuesta = textarea.value;
@@ -549,31 +651,46 @@ function renderAssessmentQuestion(): void {
   };
   const hasBrowserDictation = Boolean(speechWindow.SpeechRecognition || speechWindow.webkitSpeechRecognition) && window.isSecureContext;
   if (!hasBrowserDictation) {
-    voiceButtonText.textContent = "Dictar con el teclado";
+    voiceButtonText.textContent = "Responder con el teclado";
     voiceHelp.textContent = window.isSecureContext
       ? "El dictado integrado no está disponible en este navegador. En el móvil, toca el micrófono del teclado para dictar en el campo de respuesta."
       : "En el móvil, toca este botón y después el micrófono del teclado. Así puedes dictar aunque abras el curso por la red local sin HTTPS.";
   }
-  const divider = document.createElement("p");
-  divider.className = "assessment-response__divider";
-  divider.textContent = "También puedes responder por escrito";
+  const writeToggle = document.createElement("button");
+  writeToggle.type = "button";
+  writeToggle.id = "assessment-write-toggle";
+  writeToggle.className = "assessment-write-toggle";
+  writeToggle.textContent = "Prefiero escribir";
+  writeToggle.setAttribute("aria-controls", textarea.id);
+  writeToggle.setAttribute("aria-expanded", "false");
+  const setWrittenMode = (visible: boolean): void => {
+    textarea.hidden = !visible;
+    responseLabel.hidden = !visible;
+    writeToggle.textContent = visible ? "Ocultar escritura" : "Prefiero escribir";
+    writeToggle.setAttribute("aria-expanded", String(visible));
+    if (visible) textarea.focus();
+    else writeToggle.focus();
+  };
+  writeToggle.addEventListener("click", () => setWrittenMode(textarea.hidden));
   voiceButton.addEventListener("click", () => {
     if (hasBrowserDictation) {
-      startAssessmentVoiceResponse(question, textarea, voiceButton);
+      startAssessmentVoiceResponse(question, textarea, voiceButton, () => setWrittenMode(true));
       return;
     }
+    setWrittenMode(true);
     textarea.focus();
-    assessmentMessage.textContent = "Campo de respuesta abierto. Toca el micrófono del teclado del móvil para dictar y revisa el texto antes de continuar.";
+    assessmentHostState.textContent = "Campo de respuesta abierto";
+    assessmentMessage.textContent = "Puedes escribir o dictar con el micrófono del teclado.";
     assessmentMessage.setAttribute("role", "status");
   });
-  responseActions.append(voiceButton, voiceHelp);
-  card.append(responseActions, divider, responseLabel, textarea);
+  responseActions.append(voiceButton, writeToggle);
+  card.append(responseActions, voiceHelp, responseLabel, textarea);
   assessmentQuestion.append(card);
   assessmentPrevious.disabled = activeAssessmentQuestionIndex === 0;
   assessmentNext.disabled = false;
   assessmentNext.removeAttribute("aria-busy");
-  assessmentNext.textContent = current === total ? "Preparar mi itinerario" : "Siguiente";
-  window.setTimeout(() => voiceButton.focus(), 0);
+  assessmentNext.textContent = current === total ? (activeAssessmentKind === "final" ? "Finalizar examen" : "Preparar mi itinerario") : "Siguiente";
+  window.setTimeout(() => assessmentReadQuestion.focus(), 0);
 }
 
 function scheduleAssessmentAnswerSave(question: InitialAssessmentQuestion): void {
@@ -597,7 +714,8 @@ function saveAssessmentAnswer(
     const timeout = window.setTimeout(() => controller.abort(), 20_000);
     let response: Response;
     try {
-      response = await fetch(`/api/courses/${encodeURIComponent(activeAssessmentCourse!.id)}/initial-assessment/answer`, {
+      const endpoint = activeAssessmentKind === "final" ? "final-assessment/answer" : "initial-assessment/answer";
+      response = await fetch(`/api/courses/${encodeURIComponent(activeAssessmentCourse!.id)}/${endpoint}`, {
         method: "PUT",
         headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
         body: JSON.stringify({ intentoId: activeAssessment!.intentoId, preguntaId: question.id, respuesta, canal }),
@@ -646,10 +764,12 @@ function startAssessmentVoiceResponse(
   question: InitialAssessmentQuestion,
   textarea: HTMLTextAreaElement,
   button: HTMLButtonElement,
+  openWrittenMode: () => void,
 ): void {
   if (activeVoiceRecognition) {
     activeVoiceRecognition.stop();
     activeVoiceRecognition = null;
+    setAssessmentMascotState("reposo");
     setAssessmentVoiceButtonLabel(button, "Responder hablando");
     assessmentMessage.textContent = "Dictado detenido. Revisa la respuesta o continúa por escrito.";
     assessmentMessage.setAttribute("role", "status");
@@ -661,17 +781,20 @@ function startAssessmentVoiceResponse(
   };
   const Recognition = speechWindow.SpeechRecognition ?? speechWindow.webkitSpeechRecognition;
   if (!Recognition) {
+    openWrittenMode();
     assessmentMessage.textContent = "El dictado no está disponible en este navegador. Puedes responder por escrito.";
     assessmentMessage.setAttribute("role", "status");
     return;
   }
   if (!window.isSecureContext) {
+    openWrittenMode();
     assessmentMessage.textContent = "Para usar el micrófono, abre el curso desde una conexión segura (HTTPS) o desde localhost. También puedes responder por escrito.";
     assessmentMessage.setAttribute("role", "alert");
     return;
   }
 
   const recognition = new Recognition();
+  setAssessmentMascotState("escuchando");
   recognition.lang = "es-ES";
   // Una sola intervención mejora la compatibilidad con navegadores móviles.
   recognition.continuous = false;
@@ -695,12 +818,14 @@ function startAssessmentVoiceResponse(
     question.respuesta = textarea.value;
     question.canal = "voz";
     scheduleAssessmentAnswerSave(question);
+    assessmentHostState.textContent = "Respuesta recibida; revísala antes de continuar";
     assessmentMessage.textContent = "Respuesta transcrita. Revísala antes de continuar.";
     assessmentMessage.setAttribute("role", "status");
   };
   recognition.onerror = (event) => {
     recognitionError = true;
     activeVoiceRecognition = null;
+    setAssessmentMascotState("reposo");
     setAssessmentVoiceButtonLabel(button, "Responder hablando");
     const messages: Record<string, string> = {
       "not-allowed": "El navegador no ha permitido usar el micrófono. Permite el acceso al micrófono para este sitio y vuelve a intentarlo.",
@@ -721,6 +846,7 @@ function startAssessmentVoiceResponse(
   };
   recognition.onend = () => {
     if (activeVoiceRecognition === recognition) activeVoiceRecognition = null;
+    setAssessmentMascotState("reposo");
     setAssessmentVoiceButtonLabel(button, "Responder hablando");
     if (!transcriptReceived && !recognitionError) {
       assessmentMessage.textContent = "No se ha recibido ninguna respuesta de voz. Inténtalo de nuevo o responde por escrito.";
@@ -741,9 +867,20 @@ function startAssessmentVoiceResponse(
 }
 
 async function openInitialAssessment(course: Course): Promise<void> {
+  activeAssessmentKind = "inicial";
+  stopAssessmentSpeech();
+  setAssessmentMascotState("pensando");
+  assessmentHostMessage.textContent = "Estoy preparando las preguntas de este curso. Enseguida empezamos.";
   if (!accessToken) return;
   activeAssessmentCourse = course;
   activeAssessment = null;
+  byId<HTMLElement>("assessment-kicker").textContent = "ANTES DE EMPEZAR";
+  byId<HTMLHeadingElement>("assessment-title").textContent = "Empecemos por lo que ya sabes.";
+  byId<HTMLElement>("assessment-intro").textContent = "La mascota te hará una pregunta cada vez. Respóndele hablando o abre la escritura con el botón; si no lo sabes, puedes dejarla en blanco. Es un diagnóstico, no una nota.";
+  assessmentOrderCopy.hidden = false;
+  assessmentViewItinerary.textContent = "Ver mi itinerario";
+  byId<HTMLElement>("assessment-final-feedback").hidden = true;
+  byId<HTMLElement>("assessment-complete-kicker").textContent = "ITINERARIO PREPARADO";
   pendingAssessmentAnswers.clear();
   if (courseTabBar) courseTabBar.hidden = true;
   coursePanel.hidden = true;
@@ -776,10 +913,64 @@ async function openInitialAssessment(course: Course): Promise<void> {
     activeAssessment = result;
     activeAssessmentQuestionIndex = 0;
     assessmentMessage.textContent = "";
+    assessmentHostMessage.textContent = "¡Ya tengo tus preguntas! Iremos paso a paso; tus respuestas me ayudarán a encontrar el mejor punto de partida.";
     assessmentNext.disabled = false;
     renderAssessmentQuestion();
   } catch (error) {
+    setAssessmentMascotState("reposo");
+    assessmentHostMessage.textContent = "No he podido cargar las preguntas. Puedes intentarlo de nuevo en un momento.";
     assessmentMessage.textContent = error instanceof Error ? error.message : "No se pudo cargar el examen inicial.";
+    assessmentMessage.setAttribute("role", "alert");
+    assessmentRetry.hidden = false;
+    assessmentNext.disabled = true;
+  }
+}
+
+async function openFinalAssessment(course: Course): Promise<void> {
+  if (!accessToken) return;
+  activeAssessmentCourse = course;
+  activeAssessmentKind = "final";
+  activeAssessment = null;
+  activeAssessmentQuestionIndex = 0;
+  pendingAssessmentAnswers.clear();
+  stopAssessmentSpeech();
+  if (courseTabBar) courseTabBar.hidden = true;
+  coursePanel.hidden = true;
+  itineraryView.hidden = true;
+  assessmentView.hidden = false;
+  assessmentActive.hidden = false;
+  assessmentComplete.hidden = true;
+  byId<HTMLElement>("assessment-kicker").textContent = "ÚLTIMO PASO";
+  byId<HTMLHeadingElement>("assessment-title").textContent = "Cuéntame lo que has aprendido.";
+  byId<HTMLElement>("assessment-intro").textContent = "La mascota te hará preguntas sobre todo el recorrido. Responde hablando o abre la escritura con el botón; puedes dejar en blanco lo que no sepas. Para superar el curso necesitas al menos un 70%.";
+  assessmentCourseTitle.textContent = course.titulo;
+  assessmentQuestion.replaceChildren();
+  assessmentMessage.textContent = "Preparando el examen final…";
+  assessmentMessage.setAttribute("role", "status");
+  assessmentRetry.hidden = true;
+  assessmentNext.disabled = true;
+  assessmentPrevious.disabled = true;
+  try {
+    const response = await fetch(`/api/courses/${encodeURIComponent(course.id)}/final-assessment/start`, {
+      method: "POST", headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    const result = (await response.json().catch(() => ({}))) as InitialAssessmentSession & { error?: string; yaSuperado?: boolean };
+    if (response.status === 401) { expireSession(); return; }
+    if (response.status === 409 && result.yaSuperado) {
+      course.estado = "finalizado";
+      await openItinerary(course);
+      return;
+    }
+    if (!response.ok) throw new Error(result.error ?? "No se pudo cargar el examen final.");
+    activeAssessment = result;
+    assessmentMessage.textContent = "";
+    assessmentHostMessage.textContent = "¡Enhorabuena por llegar hasta aquí! Vamos a repasar juntos lo que has aprendido.";
+    assessmentNext.disabled = false;
+    renderAssessmentQuestion();
+  } catch (error) {
+    setAssessmentMascotState("reposo");
+    assessmentHostMessage.textContent = "No he podido preparar el examen final. Puedes volver al itinerario y probar de nuevo.";
+    assessmentMessage.textContent = error instanceof Error ? error.message : "No se pudo cargar el examen final.";
     assessmentMessage.setAttribute("role", "alert");
     assessmentRetry.hidden = false;
     assessmentNext.disabled = true;
@@ -789,11 +980,6 @@ async function openInitialAssessment(course: Course): Promise<void> {
 async function advanceInitialAssessment(): Promise<void> {
   if (!activeAssessment || !activeAssessmentCourse) return;
   const question = activeAssessment.preguntas[activeAssessmentQuestionIndex];
-  if (!question.respuesta) {
-    assessmentMessage.textContent = "Cuéntanos lo que sabes, hablando o por escrito, para continuar.";
-    assessmentMessage.setAttribute("role", "alert");
-    return;
-  }
   assessmentNext.disabled = true;
   assessmentPrevious.disabled = true;
   assessmentNext.setAttribute("aria-busy", "true");
@@ -802,13 +988,13 @@ async function advanceInitialAssessment(): Promise<void> {
   assessmentMessage.setAttribute("role", "status");
   try {
     if (assessmentSaveTimer !== undefined) window.clearTimeout(assessmentSaveTimer);
-    await saveAssessmentAnswer(question, question.respuesta, question.canal ?? "texto");
+    await saveAssessmentAnswer(question, question.respuesta ?? "", question.canal ?? "texto");
   } catch {
     assessmentNext.disabled = false;
     assessmentPrevious.disabled = activeAssessmentQuestionIndex === 0;
     assessmentNext.removeAttribute("aria-busy");
     assessmentNext.textContent = activeAssessmentQuestionIndex === activeAssessment.preguntas.length - 1
-      ? "Preparar mi itinerario"
+      ? activeAssessmentKind === "final" ? "Finalizar examen" : "Preparar mi itinerario"
       : "Siguiente";
     return;
   }
@@ -819,8 +1005,14 @@ async function advanceInitialAssessment(): Promise<void> {
     return;
   }
 
+  if (activeAssessmentKind === "final") {
+    await submitFinalAssessment();
+    return;
+  }
   assessmentMessage.textContent = "Preparando tu itinerario…";
   assessmentMessage.setAttribute("role", "status");
+  assessmentHostMessage.textContent = "Gracias por contarme lo que sabes. Estoy preparando un recorrido que empiece por lo que más te ayudará.";
+  setAssessmentMascotState("pensando");
   assessmentNext.setAttribute("aria-busy", "true");
   assessmentNext.textContent = "Preparando…";
   try {
@@ -842,7 +1034,7 @@ async function advanceInitialAssessment(): Promise<void> {
     if (!response.ok) throw new Error(result.error ?? "No se pudo finalizar el examen.");
     activeAssessmentCourse.evaluacionInicialCompletada = true;
     const mastered = result.contenidosDominados ?? [];
-    assessmentResultCopy.textContent = "Gemini ha analizado tus respuestas. El diagnóstico no es una nota y puedes consultar cualquier contenido aunque aparezca como completado.";
+    assessmentResultCopy.textContent = "Tu tutor IA ha analizado tus respuestas. El diagnóstico no es una nota y puedes consultar cualquier contenido aunque aparezca como completado.";
     assessmentOrderCopy.textContent = result.modulosOrdenados?.length
       ? `Empezarás por «${result.modulosOrdenados[0].titulo}», donde podrás reforzar más conceptos.`
       : "Tu recorrido ya está ordenado para ti.";
@@ -855,8 +1047,12 @@ async function advanceInitialAssessment(): Promise<void> {
     }
     assessmentActive.hidden = true;
     assessmentComplete.hidden = false;
+    assessmentCompleteMessage.textContent = "¡Listo! Ya he analizado tus respuestas y he preparado tu recorrido.";
+    setAssessmentMascotState("reposo");
     assessmentViewItinerary.focus();
   } catch (error) {
+    setAssessmentMascotState("reposo");
+    assessmentHostMessage.textContent = "Tus respuestas están guardadas. No he podido preparar el recorrido todavía; puedes volver a intentarlo.";
     assessmentMessage.textContent = error instanceof Error ? error.message : "No se pudo finalizar el examen.";
     assessmentMessage.setAttribute("role", "alert");
     assessmentNext.disabled = false;
@@ -866,7 +1062,103 @@ async function advanceInitialAssessment(): Promise<void> {
   }
 }
 
+async function submitFinalAssessment(): Promise<void> {
+  if (!activeAssessment || !activeAssessmentCourse) return;
+  assessmentMessage.textContent = "Estoy revisando tus respuestas…";
+  assessmentMessage.setAttribute("role", "status");
+  assessmentHostMessage.textContent = "Gracias por explicármelo. Voy a revisar lo que has aprendido y te contaré cómo te ha ido.";
+  setAssessmentMascotState("pensando");
+  assessmentNext.disabled = true;
+  assessmentPrevious.disabled = true;
+  assessmentNext.setAttribute("aria-busy", "true");
+  assessmentNext.textContent = "Revisando…";
+  try {
+    const response = await fetch(`/api/courses/${encodeURIComponent(activeAssessmentCourse.id)}/final-assessment/submit`, {
+      method: "POST", headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ intentoId: activeAssessment.intentoId }),
+    });
+    const result = (await response.json().catch(() => ({}))) as {
+      error?: string; aprobado?: boolean; puntuacion?: number; minimo?: number; temasAReforzar?: string[];
+    };
+    if (response.status === 401) { expireSession(); return; }
+    if (!response.ok) throw new Error(result.error ?? "No se pudo revisar el examen final.");
+    const passed = result.aprobado === true;
+    if (passed) activeAssessmentCourse.estado = "finalizado";
+    assessmentActive.hidden = true;
+    assessmentComplete.hidden = false;
+    byId<HTMLElement>("assessment-complete-kicker").textContent = passed ? "CURSO SUPERADO" : "RESULTADO DEL EXAMEN";
+    byId<HTMLElement>("assessment-complete-mark").textContent = passed ? "✓" : "↻";
+    byId<HTMLElement>("assessment-complete-title").textContent = passed ? "¡Curso superado!" : "Aún te queda un paso.";
+    assessmentCompleteMessage.textContent = passed
+      ? "¡Lo has conseguido! Has demostrado lo que aprendiste en el curso. Puedes seguir consultando todos los vídeos y materiales."
+      : "Has terminado el examen. Te cuento qué conceptos conviene repasar antes de volver a intentarlo.";
+    assessmentResultCopy.textContent = passed
+      ? `Has obtenido un ${result.puntuacion}%. Ya puedes considerar el curso superado.`
+      : `Has obtenido un ${result.puntuacion}%. Necesitas al menos un ${result.minimo ?? 70}% para superar el curso. Puedes repasar y volver a intentarlo.`;
+    assessmentOrderCopy.hidden = true;
+    const feedbackWrap = byId<HTMLElement>("assessment-final-feedback");
+    const feedbackList = byId<HTMLElement>("assessment-final-feedback-list");
+    feedbackList.replaceChildren();
+    const missed = result.temasAReforzar ?? [];
+    feedbackWrap.hidden = passed || !missed.length;
+    for (const feedback of missed) {
+      const separator = feedback.indexOf(":");
+      const concept = separator < 0 ? feedback : feedback.slice(0, separator).trim();
+      const explanation = separator < 0 ? "Conviene repasar este concepto antes de volver a intentarlo." : feedback.slice(separator + 1).trim();
+      const card = document.createElement("article");
+      card.className = "assessment-review__item";
+      const title = document.createElement("h4");
+      title.textContent = concept || "Concepto por repasar";
+      const detail = document.createElement("p");
+      detail.textContent = explanation;
+      const saved = document.createElement("span");
+      saved.className = "assessment-review__saved";
+      saved.textContent = "Añadido a tu biblioteca de repaso";
+      card.append(title, detail, saved);
+      feedbackList.append(card);
+    }
+    if (!passed && missed.length && accessToken && activeAssessmentCourse) {
+      try {
+        const reelResponse = await fetch("/api/reels?curso=" + encodeURIComponent(activeAssessmentCourse.id), {
+          headers: { Authorization: "Bearer " + accessToken },
+        });
+        const payload = await reelResponse.json().catch(() => ({})) as { reels?: Array<{
+          concepto?: string; clip?: { urlFragmento?: string; inicio?: number }; leccion?: { id?: string };
+        }> };
+        const reels = payload.reels ?? [];
+        for (const card of feedbackList.querySelectorAll<HTMLElement>(".assessment-review__item")) {
+          const concept = card.querySelector("h4")?.textContent?.trim();
+          const reel = reels.find((item) => item.concepto?.trim() === concept);
+          if (!reel?.clip?.urlFragmento) continue;
+          const link = document.createElement("a");
+          link.className = "assessment-review__clip";
+          link.href = reel.clip.urlFragmento;
+          link.target = "_blank";
+          link.rel = "noopener noreferrer";
+          const seconds = Math.max(0, Math.floor(reel.clip.inicio ?? 0));
+          link.textContent = "Ver fragmento de repaso · " + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+          card.append(link);
+        }
+      } catch { /* El resultado del examen se mantiene aunque la biblioteca tarde en cargar. */ }
+    }
+    assessmentMasteredWrap.hidden = true;
+    assessmentViewItinerary.textContent = "Volver al itinerario";
+    setAssessmentMascotState("reposo");
+    assessmentViewItinerary.focus();
+  } catch (error) {
+    setAssessmentMascotState("reposo");
+    assessmentHostMessage.textContent = "Tus respuestas siguen guardadas. No he podido revisarlas ahora; puedes volver a intentarlo.";
+    assessmentMessage.textContent = error instanceof Error ? error.message : "No se pudo revisar el examen final.";
+    assessmentMessage.setAttribute("role", "alert");
+    assessmentNext.disabled = false;
+    assessmentPrevious.disabled = false;
+    assessmentNext.removeAttribute("aria-busy");
+    assessmentNext.textContent = "Reintentar revisión";
+  }
+}
+
 async function closeAssessment(): Promise<void> {
+  stopAssessmentSpeech();
   if (activeAssessment && activeAssessmentCourse) {
     const question = activeAssessment.preguntas[activeAssessmentQuestionIndex];
     if (assessmentSaveTimer !== undefined) window.clearTimeout(assessmentSaveTimer);
@@ -889,7 +1181,7 @@ async function closeAssessment(): Promise<void> {
   void loadCourses();
 }
 
-function renderItinerary(modules: ItineraryModule[], courseId: string): void {
+function renderItinerary(modules: ItineraryModule[], courseId: string, finalExam?: ItineraryResponse["examenFinal"]): void {
   itineraryTree.replaceChildren();
   let total = 0;
   let completed = 0;
@@ -1027,6 +1319,29 @@ function renderItinerary(modules: ItineraryModule[], courseId: string): void {
   fill.style.width = `${percent}%`;
   track.append(fill);
   itinerarySummary.append(value, copy, track);
+  if (finalExam?.id) {
+    const section = document.createElement("section");
+    section.className = "itinerary-module itinerary-final-exam";
+    const title = document.createElement("h4");
+    title.textContent = finalExam.superado ? "Curso superado" : "Examen final del curso";
+    const copy = document.createElement("p");
+    copy.className = "itinerary-module__description";
+    copy.textContent = finalExam.superado
+      ? "Has superado el curso. Puedes seguir viendo todos los contenidos y tests."
+      : finalExam.disponible
+        ? "Ya completaste todo el itinerario. Habla con tu tutor IA para demostrar lo aprendido."
+        : "Completa todos los vídeos y sus tests para desbloquear el examen final.";
+    section.append(title, copy);
+    const action = document.createElement("button");
+    action.type = "button";
+    action.className = "button button--primary";
+    action.textContent = finalExam.superado ? "Diploma (próximamente)" : "Hacer examen final";
+    if (finalExam.superado) action.setAttribute("aria-label", "El diploma del curso estará disponible próximamente");
+    action.disabled = finalExam.superado || !finalExam.disponible;
+    action.addEventListener("click", () => { if (activeAssessmentCourse) void openFinalAssessment(activeAssessmentCourse); });
+    section.append(action);
+    itineraryTree.append(section);
+  }
 }
 
 async function openItinerary(course: Course): Promise<void> {
@@ -1052,9 +1367,12 @@ async function openItinerary(course: Course): Promise<void> {
     const result = (await response.json().catch(() => ({}))) as ItineraryResponse;
     if (response.status === 401) { expireSession(); return; }
     if (!response.ok) throw new Error(result.error ?? "No se pudo cargar tu itinerario.");
-    renderItinerary(result.modulos, course.id);
+    if (result.examenFinal?.superado) course.estado = "finalizado";
+    renderItinerary(result.modulos, course.id, result.examenFinal);
     itineraryStatus.textContent = result.modulos.length
-      ? "Avanza por los módulos y consulta qué tienes completado y qué te queda por hacer."
+      ? result.examenFinal?.superado
+        ? "Curso superado. Tu acceso a vídeos y materiales sigue disponible."
+        : "Avanza por los módulos y consulta qué tienes completado y qué te queda por hacer."
       : "Este curso todavía no tiene módulos disponibles.";
   } catch (error) {
     itineraryStatus.textContent = error instanceof Error ? error.message : "No se pudo cargar tu itinerario.";
@@ -1184,7 +1502,9 @@ async function restoreSelectedCourse(): Promise<void> {
 
   activeAssessmentCourse = course;
   const view = new URLSearchParams(window.location.search).get("vista");
-  if (view === "assessment" || !course.evaluacionInicialCompletada) {
+  if (view === "final") {
+    await openFinalAssessment(course);
+  } else if (view === "assessment" || !course.evaluacionInicialCompletada) {
     await openInitialAssessment(course);
   } else {
     await openItinerary(course);
@@ -1310,7 +1630,9 @@ courseTabs.forEach((button, index) => {
 itineraryBack.addEventListener("click", closeItinerary);
 assessmentExit.addEventListener("click", () => void closeAssessment());
 assessmentRetry.addEventListener("click", () => {
-  if (activeAssessmentCourse) void openInitialAssessment(activeAssessmentCourse);
+  if (!activeAssessmentCourse) return;
+  if (activeAssessmentKind === "final") void openFinalAssessment(activeAssessmentCourse);
+  else void openInitialAssessment(activeAssessmentCourse);
 });
 assessmentNext.addEventListener("click", () => void advanceInitialAssessment());
 assessmentPrevious.addEventListener("click", async () => {

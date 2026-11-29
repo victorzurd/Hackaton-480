@@ -187,7 +187,7 @@ BEGIN
       v_content_id,
       'intermedia',
       'Repaso: ' || (v_lesson->>'title'),
-      'Dos preguntas de opción múltiple sobre esta lección. Cuestionario original de práctica en español para la demo.'
+      'Dos actividades visuales (ordenar pasos y relacionar conceptos) sobre esta lección. Práctica original en español para la demo.'
     ) RETURNING id INTO v_intermediate_eval_id;
 
     v_questions := jsonb_build_array(v_lesson->'initial');
@@ -233,6 +233,7 @@ BEGIN
           chr(ascii('a') + v_option_index - 1) = v_question->>'correct'
         );
       END LOOP;
+
     END LOOP;
 
     v_questions := v_lesson->'checks';
@@ -263,19 +264,6 @@ BEGIN
       INSERT INTO academy.evaluacion_preguntas (evaluacion_id, pregunta_id, orden, origen)
       VALUES (v_intermediate_eval_id, v_question_id, v_question_index + 1, 'original');
 
-      v_option_index := 0;
-      FOR v_option IN SELECT jsonb_array_elements_text(v_question->'options') LOOP
-        v_option_index := v_option_index + 1;
-        INSERT INTO academy.opciones_pregunta
-          (pregunta_id, texto, valor, orden, es_correcta)
-        VALUES (
-          v_question_id,
-          v_option,
-          chr(ascii('a') + v_option_index - 1),
-          v_option_index,
-          chr(ascii('a') + v_option_index - 1) = v_question->>'correct'
-        );
-      END LOOP;
     END LOOP;
   END LOOP;
 

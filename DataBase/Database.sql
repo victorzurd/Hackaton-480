@@ -150,7 +150,10 @@ CREATE TABLE evaluaciones (
         (tipo = 'inicial' AND contenido_id IS NULL AND
             ((curso_id IS NOT NULL AND modulo_id IS NULL) OR (curso_id IS NULL AND modulo_id IS NOT NULL)))
         OR
-        (tipo IN ('intermedia', 'final') AND curso_id IS NULL AND modulo_id IS NOT NULL AND contenido_id IS NOT NULL)
+        (tipo = 'intermedia' AND curso_id IS NULL AND modulo_id IS NOT NULL AND contenido_id IS NOT NULL)
+        OR
+        (tipo = 'final' AND contenido_id IS NULL AND
+            ((curso_id IS NOT NULL AND modulo_id IS NULL) OR (curso_id IS NULL AND modulo_id IS NOT NULL)))
     )
 );
 
@@ -168,10 +171,10 @@ CREATE UNIQUE INDEX uq_evaluacion_intermedia
 ON evaluaciones(contenido_id)
 WHERE tipo = 'intermedia';
 
--- Un único examen final por contenido
-CREATE UNIQUE INDEX uq_evaluacion_final
-ON evaluaciones(contenido_id)
-WHERE tipo = 'final';
+-- Un único examen final por curso
+CREATE UNIQUE INDEX uq_evaluacion_final_curso
+ON evaluaciones(curso_id)
+WHERE tipo = 'final' AND curso_id IS NOT NULL;
 
 -- =========================================================
 -- 7. PREGUNTAS

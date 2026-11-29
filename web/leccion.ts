@@ -67,6 +67,8 @@ const transcriptEmpty = document.querySelector<HTMLParagraphElement>("#lesson-tr
 const transcriptHint = document.querySelector<HTMLParagraphElement>("#lesson-transcript-hint")!;
 const transcriptPanel = document.querySelector<HTMLDivElement>("#lesson-transcript-panel")!;
 const transcriptText = document.querySelector<HTMLDivElement>("#lesson-transcript-text")!;
+const videoTestEntry = document.querySelector<HTMLElement>("#video-test-entry")!;
+const videoTestLink = document.querySelector<HTMLAnchorElement>("#video-test-link")!;
 
 let transcriptFragments: TranscriptFragment[] = [];
 let activeTranscriptIndex: number | null = null;
@@ -215,6 +217,15 @@ function renderLesson(lesson: LessonDetails, lessonNumber?: number): void {
     duration.hidden = true;
   }
   back.href = courseId ? itineraryUrl(courseId) : "/cursos.html";
+  videoTestEntry.hidden = !lesson.videoUrl;
+  if (courseId && lesson.contenidoId !== "preview") {
+    const testUrl = new URL("/test.html", window.location.origin);
+    testUrl.searchParams.set("curso", courseId);
+    testUrl.searchParams.set("contenido", lesson.contenidoId);
+    videoTestLink.href = `${testUrl.pathname}${testUrl.search}`;
+  } else {
+    videoTestLink.href = "/test.html?preview=1";
+  }
 
   if (lesson.videoUrl) {
     try {

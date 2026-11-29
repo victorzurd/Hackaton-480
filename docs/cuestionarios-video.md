@@ -4,8 +4,9 @@
 
 Cada contenido de vídeo puede tener una evaluación independiente de tipo
 `cuestionario_video`. No se reutilizan las evaluaciones intermedias ni finales:
-la migración 004 vincula el cuestionario al contenido y mantiene sus preguntas
-en `evaluacion_preguntas`. Las preguntas conservan sus opciones, configuración,
+el importador independiente crea la evaluación vinculada al contenido y guarda
+sus preguntas en `evaluacion_preguntas`. La migración 008 prepara el esquema,
+pero no importa el fixture. Las preguntas conservan sus opciones, configuración,
 respuesta correcta, explicación, concepto y tiempos.
 
 El contrato de las rutas, los formatos exactos de respuesta y los estados
@@ -15,10 +16,11 @@ La pantalla y la navegación del vídeo se describen en
 
 ## Arquitectura
 
-- `DataBase/migrations/004_cuestionarios_video.sql` permite el tipo de
+- `DataBase/migrations/008_cuestionarios_video.sql` permite el tipo de
   evaluación `cuestionario_video`, exige asociarlo a un contenido y añade
-  `preguntas.tiempo_aparicion` y sus restricciones. `tiempo_video` ya forma
-  parte del modelo de preguntas.
+  `preguntas.tiempo_aparicion` y sus restricciones. También restaura la rama
+  de ubicación de cuestionarios después de 006 sin eliminar la ubicación de los
+  exámenes finales por curso. `tiempo_video` ya forma parte del modelo.
 - `src/routes/video-quizzes.ts` implementa las rutas autenticadas bajo
   `/api/courses/:courseId/lessons/:contentId/video-quizzes`. Comprueba la
   matrícula, devuelve preguntas sin la respuesta correcta y valida/corrige las
@@ -103,15 +105,29 @@ datos completos de cada pregunta, sus opciones y su posición.
 
 ## Historial de migraciones y entorno local
 
-`src/db/migrate.ts` carga las migraciones versionadas y el seed de demostración;
-`src/db/migration-runner.ts` mantiene `academy.schema_migrations`, verifica
-checksums y bloquea ejecuciones concurrentes. En un volumen vacío, el runner
-comprueba el esquema inicial de `Database.sql`, aplica 001–004 y después ejecuta
-y verifica el seed. En una instalación poblada sin historial, solo registra un
-baseline si reconoce inequívocamente el esquema final; si el esquema o el seed
-son desconocidos o parciales, aborta para revisión manual. Con historial,
-comprueba la estructura de la última versión registrada y no intenta reparar
-discrepancias automáticamente. Los detalles operativos están en
+`src/db/migrate.ts` declara la secuencia explícita; no ordena automáticamente
+los nombres de archivo. `src/db/migration-runner.ts` mantiene
+`academy.schema_migrations`, verifica checksums y usa un bloqueo asesor dentro
+de una transacción. Ejecuta 001–003, después el seed y luego 004–008. En una
+instalación nueva requiere que `Database.sql` haya creado el esquema y que sus
+tablas estén vacías; registra cada paso solo después de aplicarlo. Los pasos
+registrados con el mismo checksum se omiten en ejecuciones posteriores.
+
+Las migraciones 004–005 limitan sus transformaciones al curso demo de CS50P y
+excluyen los vínculos de preguntas con origen `original`, para no reescribir ni
+eliminar las dos preguntas originales de repaso por vídeo. La migración 006
+solo agrega preguntas a los exámenes finales que ella misma crea; no modifica
+las preguntas de exámenes finales que ya existían. La migración 007 solo agrega
+las palabras clave de reels que falten, sin sustituir una configuración
+personalizada.
+
+Un historial parcial y válido se reanuda en el siguiente paso. Si el historial
+incluye el ID histórico `004_cuestionarios_video`, el runner valida su checksum,
+no vuelve a ejecutar ese SQL antiguo y aun así ejecuta `008_cuestionarios_video`
+después de 006 y 007. Una base poblada sin historial se rechaza para revisión
+manual: no se intenta inferir qué transformaciones se ejecutaron. El migrador
+no importa el fixture de cuestionarios; esa operación sigue siendo
+independiente. Los detalles operativos están en
 [`../LOCAL.md`](../LOCAL.md).
 
 Para acceder desde la aplicación:

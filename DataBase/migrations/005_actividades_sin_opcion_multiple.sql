@@ -1,6 +1,7 @@
 -- Sustituye las opciones de respuesta por actividades de proceso y asociación.
 -- Los identificadores de destinos son deliberadamente opacos: el cliente no
 -- recibe la relación correcta y el servidor sigue siendo quien evalúa.
+-- Solo transforma vínculos no originales del seed de CS50P; preserva el repaso original.
 WITH plantillas(modulo, orden, enunciado, concepto, explicacion, modo, elementos, respuesta) AS (
   VALUES
   ('Funciones y variables', 1, 'Ordena los pasos para llamar a una función y mostrar su resultado.', 'Llamada de función', 'Define la función antes de llamarla. Después puedes mostrar el valor que devuelve.', 'ordenar',
@@ -83,16 +84,29 @@ FROM academy.evaluacion_preguntas ep
 JOIN academy.evaluaciones evaluacion ON evaluacion.id = ep.evaluacion_id AND evaluacion.tipo = 'intermedia'
 JOIN academy.preguntas objetivo ON objetivo.id = ep.pregunta_id
 JOIN academy.modulos modulo ON modulo.id = objetivo.modulo_id
+JOIN academy.cursos curso ON curso.id = modulo.curso_id
+  AND curso.titulo = 'Introducción a Python — CS50P (demo)'
 JOIN plantillas plantilla ON plantilla.modulo = modulo.titulo AND plantilla.orden = ep.orden
-WHERE pregunta.id = objetivo.id;
+WHERE pregunta.id = objetivo.id
+  AND ep.origen <> 'original';
 
 UPDATE academy.evaluaciones evaluacion
 SET descripcion = 'Actividades de práctica no orales: ordenar pasos y relacionar conceptos de esta lección.'
 WHERE evaluacion.tipo = 'intermedia'
   AND EXISTS (
-    SELECT 1 FROM academy.contenidos contenido
+    SELECT 1
+    FROM academy.contenidos contenido
+    JOIN academy.modulos modulo ON modulo.id = contenido.modulo_id
+    JOIN academy.cursos curso ON curso.id = modulo.curso_id
     WHERE contenido.id = evaluacion.contenido_id
-      AND contenido.titulo IN (
+      AND curso.titulo = 'Introducción a Python — CS50P (demo)'
+      AND EXISTS (
+        SELECT 1
+        FROM academy.evaluacion_preguntas ep
+        WHERE ep.evaluacion_id = evaluacion.id
+          AND ep.origen <> 'original'
+      )
+      AND modulo.titulo IN (
         'Funciones y variables', 'Condicionales', 'Bucles', 'Excepciones', 'Bibliotecas',
         'Pruebas unitarias', 'Lectura y escritura de archivos', 'Expresiones regulares',
         'Programación orientada a objetos', 'Conceptos adicionales'
@@ -102,6 +116,17 @@ WHERE evaluacion.tipo = 'intermedia'
 DELETE FROM academy.opciones_pregunta opcion
 USING academy.evaluacion_preguntas ep
 JOIN academy.evaluaciones evaluacion ON evaluacion.id = ep.evaluacion_id
+JOIN academy.preguntas pregunta ON pregunta.id = ep.pregunta_id
+JOIN academy.modulos modulo ON modulo.id = pregunta.modulo_id
+JOIN academy.cursos curso ON curso.id = modulo.curso_id
 WHERE opcion.pregunta_id = ep.pregunta_id
-  AND evaluacion.tipo = 'intermedia';
+  AND evaluacion.tipo = 'intermedia'
+  AND ep.origen <> 'original'
+  AND curso.titulo = 'Introducción a Python — CS50P (demo)'
+  AND modulo.titulo IN (
+    'Funciones y variables', 'Condicionales', 'Bucles', 'Excepciones', 'Bibliotecas',
+    'Pruebas unitarias', 'Lectura y escritura de archivos', 'Expresiones regulares',
+    'Programación orientada a objetos', 'Conceptos adicionales'
+  )
+  AND ep.orden IN (1, 2);
 

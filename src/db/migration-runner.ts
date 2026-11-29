@@ -26,92 +26,67 @@ type HistoryRow = {
   source: "migration" | "baseline" | "seed";
 };
 
-type TableRow = {
-  table_name: string;
-  present: boolean;
-};
-
-type ColumnRow = {
-  table_name: string;
-  column_name: string;
-  udt_name: string;
-  character_maximum_length: number | null;
-  is_nullable: "YES" | "NO";
-  column_default: string | null;
-};
-
-type ConstraintRow = {
-  table_name: string;
-  constraint_name: string;
-  constraint_type: "c" | "f" | "p" | "u" | "x";
-  definition: string;
-  validated: boolean;
-  referenced_table: string | null;
-  delete_action: string;
-  local_columns: unknown;
-  referenced_columns: unknown;
-};
-
-type IndexRow = {
-  index_name: string;
-  table_name: string;
-  access_method: string;
-  is_unique: boolean;
-  is_valid: boolean;
-  is_ready: boolean;
-  columns: unknown;
-  predicate: string | null;
-};
-
-type FunctionRow = {
-  function_name: string;
-  language: string;
-  result_type: string;
-  source: string;
-};
-
-type TriggerRow = {
-  trigger_name: string;
-  table_name: string;
-  function_name: string;
-  enabled: string;
-  is_internal: boolean;
-  definition: string;
-};
-
 type SeedProfile = {
   course_id: string;
   exact_title: boolean;
   cs50p_hint: boolean;
   module_count: number;
   content_count: number;
-  known_module_count: number;
-  known_video_count: number;
   intermediate_evaluation_count: number;
   original_intermediate_question_count: number;
   course_initial_evaluation_count: number;
   course_initial_question_count: number;
 };
 
-type SchemaSnapshot = {
-  missingTables: string[];
-  columns: ColumnRow[];
-  constraints: ConstraintRow[];
-  indexes: IndexRow[];
-  functions: FunctionRow[];
-  triggers: TriggerRow[];
+type IndexRow = {
+  index_name: string;
+  table_name: string;
+  table_schema: string;
+  access_method: string;
+  is_unique: boolean;
+  is_valid: boolean;
+  is_ready: boolean;
+  has_no_included_columns: boolean;
+  columns: unknown;
+  predicate: string | null;
 };
 
-type SeedAssessment =
-  | { status: "absent" }
-  | { status: "present"; courseId: string }
-  | { status: "ambiguous"; reason: string };
+type ConstraintRow = {
+  table_name: string;
+  constraint_name: string;
+  definition: string;
+  validated: boolean;
+};
 
-const LOCK_CLASS_ID = 480;
-const LOCK_OBJECT_ID = 48001;
-const LEGACY_BASELINE_VERSION = "004_cuestionarios_video";
-const SEED_TITLE = "Introducción a Python — CS50P (demo)";
+const MIGRATION_IDS = [
+  "001_auth_fields",
+  "002_itinerarios_personalizados",
+  "003_examen_inicial_curso",
+  "004_tests_interactivos_video",
+  "005_actividades_sin_opcion_multiple",
+  "006_examen_final_curso",
+  "007_palabras_clave_actividades",
+  "008_cuestionarios_video",
+] as const;
 const SEED_ID = "seed_cs50p_demo";
+const LEGACY_VIDEO_MIGRATION_ID = "004_cuestionarios_video";
+const LEGACY_VIDEO_MIGRATION_CHECKSUM =
+  "044e913a7211a5b96bc402dc58423705a39a9a0f18fcab95ed2cf142a4e22cae";
+const LEGACY_RUNNER_CHECKSUMS: Record<string, string[]> = {
+  "001_auth_fields": [
+    "4b3c8a5b66b5bc1639309840263bf2e2c4ec202402bdfcc90e216df32d87eb99",
+  ],
+  "002_itinerarios_personalizados": [
+    "1e589bc8fd31300822b22ead51349a38874d756dcf3cf2d889467966993406a8",
+  ],
+  "003_examen_inicial_curso": [
+    "cdbe1c40c90f9800af6e4fbd4f614413acfe9d6b6aae64bef2f20eee9600cf31",
+  ],
+  [SEED_ID]: [
+    "25c2e56a04315c90034a610ad68c7f16dbd55dad79f7ad23b7bc05e179d01e42",
+  ],
+};
+const SEED_TITLE = "Introducción a Python — CS50P (demo)";
 const LESSON_TITLES = [
   "Funciones y variables",
   "Condicionales",
@@ -124,13 +99,8 @@ const LESSON_TITLES = [
   "Programación orientada a objetos",
   "Conceptos adicionales",
 ];
-
-const MIGRATION_VERSIONS = [
-  "001_auth_fields",
-  "002_itinerarios_personalizados",
-  "003_examen_inicial_curso",
-  "004_cuestionarios_video",
-] as const;
+const LOCK_CLASS_ID = 480;
+const LOCK_OBJECT_ID = 48001;
 
 const REQUIRED_TABLES = [
   "usuarios",
@@ -155,13 +125,6 @@ const REQUIRED_TABLES = [
   "recomendaciones_repaso",
   "podcasts",
 ];
-
-const REQUIRED_TABLES_QUERY = `
-  SELECT required.table_name,
-         to_regclass(format('%I.%I', 'academy', required.table_name)) IS NOT NULL AS present
-  FROM unnest($1::text[]) AS required(table_name)
-  ORDER BY required.table_name
-`;
 
 const PRISTINE_QUERY = `
   SELECT
@@ -188,124 +151,54 @@ const PRISTINE_QUERY = `
     AND NOT EXISTS (SELECT 1 FROM academy.podcasts) AS pristine
 `;
 
-const COLUMNS_QUERY = `
-  SELECT table_name, column_name, udt_name, character_maximum_length,
-         is_nullable, column_default
-  FROM information_schema.columns
-  WHERE table_schema = 'academy'
-    AND (table_name, column_name) IN (
-      ('usuarios', 'edad'),
-      ('usuarios', 'consentimiento_datos'),
-      ('usuarios', 'fecha_consentimiento_datos'),
-      ('usuarios', 'bolsa_trabajo'),
-      ('itinerarios', 'orden_personalizado'),
-      ('itinerario_contenidos', 'modulo_id'),
-      ('evaluaciones', 'curso_id'),
-      ('evaluaciones', 'modulo_id'),
-      ('evaluaciones', 'tipo'),
-      ('preguntas', 'tiempo_aparicion'),
-      ('preguntas', 'tiempo_video'),
-      ('preguntas', 'tipo_interaccion')
-    )
+const REQUIRED_TABLES_QUERY = `
+  SELECT required.table_name,
+         to_regclass(format('%I.%I', 'academy', required.table_name)) IS NOT NULL AS present
+  FROM unnest($1::text[]) AS required(table_name)
+  ORDER BY required.table_name
 `;
 
-const CONSTRAINTS_QUERY = `
-  SELECT table_class.relname AS table_name,
-         constraint_row.conname AS constraint_name,
-         constraint_row.contype AS constraint_type,
-         pg_get_constraintdef(constraint_row.oid) AS definition,
-         constraint_row.convalidated AS validated,
-         referenced_table.relname AS referenced_table,
-         constraint_row.confdeltype::text AS delete_action,
-         ARRAY(
-           SELECT attribute.attname::text
-           FROM unnest(constraint_row.conkey) WITH ORDINALITY AS key(attnum, ordinal)
-           JOIN pg_attribute attribute
-             ON attribute.attrelid = constraint_row.conrelid
-            AND attribute.attnum = key.attnum
-           ORDER BY key.ordinal
-         ) AS local_columns,
-         CASE WHEN constraint_row.contype = 'f' THEN ARRAY(
-           SELECT attribute.attname::text
-           FROM unnest(constraint_row.confkey) WITH ORDINALITY AS key(attnum, ordinal)
-           JOIN pg_attribute attribute
-             ON attribute.attrelid = constraint_row.confrelid
-            AND attribute.attnum = key.attnum
-           ORDER BY key.ordinal
-         ) ELSE ARRAY[]::text[] END AS referenced_columns
-  FROM pg_constraint constraint_row
-  JOIN pg_class table_class ON table_class.oid = constraint_row.conrelid
-  JOIN pg_namespace table_namespace ON table_namespace.oid = table_class.relnamespace
-  LEFT JOIN pg_class referenced_table ON referenced_table.oid = constraint_row.confrelid
-  WHERE table_namespace.nspname = 'academy'
-    AND table_class.relname = ANY($1::text[])
+const HISTORY_SHAPE_QUERY = `
+  SELECT
+    (SELECT count(*) = 4 FROM information_schema.columns
+     WHERE table_schema = 'academy' AND table_name = 'schema_migrations'
+       AND (column_name, udt_name) IN (
+         ('migration_id', 'text'),
+         ('checksum', 'text'),
+         ('applied_at', 'timestamptz'),
+         ('source', 'text')
+       )) AS columns_valid,
+    EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE conrelid = 'academy.schema_migrations'::regclass
+        AND contype = 'p'
+        AND pg_get_constraintdef(oid) = 'PRIMARY KEY (migration_id)'
+    ) AS primary_key_valid,
+    EXISTS (
+      SELECT 1 FROM pg_constraint
+      WHERE conrelid = 'academy.schema_migrations'::regclass
+        AND contype = 'c'
+        AND lower(pg_get_constraintdef(oid)) LIKE '%migration%'
+        AND lower(pg_get_constraintdef(oid)) LIKE '%baseline%'
+        AND lower(pg_get_constraintdef(oid)) LIKE '%seed%'
+    ) AS source_check_valid
 `;
 
-const INDEXES_QUERY = `
-  SELECT index_class.relname AS index_name,
-         table_class.relname AS table_name,
-         access_method.amname AS access_method,
-         index_row.indisunique AS is_unique,
-         index_row.indisvalid AS is_valid,
-         index_row.indisready AS is_ready,
-         ARRAY(
-           SELECT attribute.attname::text
-           FROM unnest(index_row.indkey) WITH ORDINALITY AS key(attnum, ordinal)
-           JOIN pg_attribute attribute
-             ON attribute.attrelid = index_row.indrelid
-            AND attribute.attnum = key.attnum
-           WHERE key.ordinal <= index_row.indnkeyatts
-           ORDER BY key.ordinal
-         ) AS columns,
-         pg_get_expr(index_row.indpred, index_row.indrelid) AS predicate
-  FROM pg_index index_row
-  JOIN pg_class index_class ON index_class.oid = index_row.indexrelid
-  JOIN pg_class table_class ON table_class.oid = index_row.indrelid
-  JOIN pg_namespace table_namespace ON table_namespace.oid = table_class.relnamespace
-  JOIN pg_am access_method ON access_method.oid = index_class.relam
-  WHERE table_namespace.nspname = 'academy'
-    AND index_class.relname = ANY($1::text[])
-`;
-
-const FUNCTIONS_QUERY = `
-  SELECT proc.proname AS function_name,
-         proc_language.lanname AS language,
-         pg_get_function_result(proc.oid) AS result_type,
-         proc.prosrc AS source
-  FROM pg_proc proc
-  JOIN pg_namespace proc_namespace ON proc_namespace.oid = proc.pronamespace
-  JOIN pg_language proc_language ON proc_language.oid = proc.prolang
-  WHERE proc_namespace.nspname = 'academy'
-    AND proc.proname = 'crear_itinerario_al_matricular'
-`;
-
-const TRIGGERS_QUERY = `
-  SELECT trigger_row.tgname AS trigger_name,
-         table_class.relname AS table_name,
-         procedure.proname AS function_name,
-         trigger_row.tgenabled AS enabled,
-         trigger_row.tgisinternal AS is_internal,
-         pg_get_triggerdef(trigger_row.oid) AS definition
-  FROM pg_trigger trigger_row
-  JOIN pg_class table_class ON table_class.oid = trigger_row.tgrelid
-  JOIN pg_namespace table_namespace ON table_namespace.oid = table_class.relnamespace
-  JOIN pg_proc procedure ON procedure.oid = trigger_row.tgfoid
-  WHERE table_namespace.nspname = 'academy'
-    AND trigger_row.tgname = 'trg_crear_itinerario_al_matricular'
+const HISTORY_QUERY = `
+  SELECT migration_id, checksum, source
+  FROM academy.schema_migrations
 `;
 
 const SEED_PROFILE_QUERY = `
   SELECT course.id AS course_id,
-         course.titulo = $1 AS exact_title,
+         course.titulo = $1
+           AND count(DISTINCT content.id) = cardinality($2::text[])
+           AND count(DISTINCT content.titulo) FILTER (
+             WHERE content.titulo = ANY($2::text[])
+           ) = cardinality($2::text[]) AS exact_title,
          (coalesce(course.titulo, '') || ' ' || coalesce(course.descripcion, '')) ILIKE '%CS50P%' AS cs50p_hint,
          count(DISTINCT module.id)::int AS module_count,
          count(DISTINCT content.id)::int AS content_count,
-         count(DISTINCT module.id) FILTER (
-           WHERE module.titulo = ANY($2::text[])
-         )::int AS known_module_count,
-         count(DISTINCT content.id) FILTER (
-           WHERE content.url LIKE 'https://cdn.cs50.net/python/2022/x/lectures/%/lecture%-360p.mp4'
-         )::int AS known_video_count,
          count(DISTINCT evaluation.id) FILTER (
            WHERE evaluation.tipo = 'intermedia'
          )::int AS intermediate_evaluation_count,
@@ -328,54 +221,71 @@ const SEED_PROFILE_QUERY = `
   GROUP BY course.id, course.titulo, course.descripcion
 `;
 
-const INDEX_NAMES = [
-  "idx_itinerario_contenidos_itinerario_orden",
-  "uq_evaluacion_inicial",
-  "uq_evaluacion_inicial_curso",
-  "uq_evaluacion_intermedia",
-  "uq_evaluacion_final",
-  "uq_evaluacion_cuestionario_video",
-];
+const FINAL_INDEXES_QUERY = `
+  SELECT index_class.relname AS index_name,
+         table_class.relname AS table_name,
+         table_namespace.nspname AS table_schema,
+         access_method.amname AS access_method,
+         index_row.indisunique AS is_unique,
+         index_row.indisvalid AS is_valid,
+         index_row.indisready AS is_ready,
+         index_row.indnatts = index_row.indnkeyatts AS has_no_included_columns,
+         ARRAY(
+           SELECT attribute.attname::text
+           FROM unnest(index_row.indkey) WITH ORDINALITY AS key(attnum, ordinal)
+           JOIN pg_attribute attribute
+             ON attribute.attrelid = index_row.indrelid
+            AND attribute.attnum = key.attnum
+           WHERE key.ordinal <= index_row.indnkeyatts
+           ORDER BY key.ordinal
+         ) AS columns,
+         pg_get_expr(index_row.indpred, index_row.indrelid) AS predicate
+  FROM pg_index index_row
+  JOIN pg_class index_class ON index_class.oid = index_row.indexrelid
+  JOIN pg_class table_class ON table_class.oid = index_row.indrelid
+  JOIN pg_namespace table_namespace ON table_namespace.oid = table_class.relnamespace
+  JOIN pg_am access_method ON access_method.oid = index_class.relam
+  WHERE table_namespace.nspname = 'academy'
+    AND index_class.relname IN (
+      'uq_evaluacion_final_curso',
+      'uq_evaluacion_cuestionario_video'
+    )
+`;
 
-const INDEX_PREDICATES = {
-  initialModule: "(((tipo)::text = 'inicial'::text) AND (curso_id IS NULL))",
-  initialModuleLegacy: "((tipo)::text = 'inicial'::text)",
-  initialCourse: "(((tipo)::text = 'inicial'::text) AND (curso_id IS NOT NULL))",
-  intermediate: "((tipo)::text = 'intermedia'::text)",
-  final: "((tipo)::text = 'final'::text)",
-  video: "((tipo)::text = 'cuestionario_video'::text)",
-};
+const FINAL_CONSTRAINTS_QUERY = `
+  SELECT table_class.relname AS table_name,
+         constraint_row.conname AS constraint_name,
+         pg_get_constraintdef(constraint_row.oid) AS definition,
+         constraint_row.convalidated AS validated
+  FROM pg_constraint constraint_row
+  JOIN pg_class table_class ON table_class.oid = constraint_row.conrelid
+  JOIN pg_namespace table_namespace ON table_namespace.oid = table_class.relnamespace
+  WHERE table_namespace.nspname = 'academy'
+    AND (
+      (table_class.relname = 'evaluaciones'
+       AND constraint_row.conname IN ('ck_evaluaciones_tipo', 'ck_evaluaciones_ubicacion'))
+      OR
+      (table_class.relname = 'preguntas'
+       AND constraint_row.conname IN (
+         'ck_preguntas_tiempo_aparicion',
+         'ck_preguntas_tipo_interaccion'
+       ))
+    )
+`;
 
-const CHECK_DEFINITIONS = {
-  userAge: "CHECK (((edad IS NULL) OR ((edad >= 0) AND (edad <= 120))))",
-  userConsent: "CHECK ((consentimiento_datos = (fecha_consentimiento_datos IS NOT NULL)))",
-  userEmployment: "CHECK ((((edad IS NOT NULL) AND (edad >= 18)) OR (NOT bolsa_trabajo)))",
-  itineraryOrder: "CHECK ((orden_personalizado > 0))",
-  evaluationType:
-    "CHECK (((tipo)::text = ANY ((ARRAY['inicial'::character varying, 'intermedia'::character varying, 'final'::character varying, 'cuestionario_video'::character varying])::text[])))",
-  evaluationLocationV4:
-    "CHECK (((((tipo)::text = 'inicial'::text) AND (contenido_id IS NULL) AND (((curso_id IS NOT NULL) AND (modulo_id IS NULL)) OR ((curso_id IS NULL) AND (modulo_id IS NOT NULL)))) OR (((tipo)::text = ANY ((ARRAY['intermedia'::character varying, 'final'::character varying, 'cuestionario_video'::character varying])::text[])) AND (curso_id IS NULL) AND (modulo_id IS NOT NULL) AND (contenido_id IS NOT NULL))))",
-  questionAppearance:
-    "CHECK (((tiempo_aparicion IS NULL) OR (tiempo_aparicion >= 0)))",
-  questionInteraction:
-    "CHECK (((tipo_interaccion IS NULL) OR ((tipo_interaccion)::text = ANY ((ARRAY['texto'::character varying, 'opcion_multiple'::character varying, 'verdadero_falso'::character varying, 'drag_drop'::character varying, 'asociacion'::character varying, 'flechas'::character varying, 'respuesta_oral'::character varying, 'ordenar'::character varying, 'completar_espacios'::character varying])::text[]))))",
-};
+const FINAL_COLUMNS_QUERY = `
+  SELECT table_name, column_name, udt_name, is_nullable
+  FROM information_schema.columns
+  WHERE table_schema = 'academy'
+    AND (table_name, column_name) IN (
+      ('preguntas', 'tiempo_aparicion'),
+      ('preguntas', 'tiempo_video'),
+      ('preguntas', 'tipo_interaccion')
+    )
+`;
 
-const CHECK_DEFINITION_V3 = CHECK_DEFINITIONS.evaluationLocationV4.replace(
-  ", 'cuestionario_video'::character varying",
-  "",
-);
-
-const EXPECTED_TRIGGER_DEFINITION =
-  "CREATE TRIGGER trg_crear_itinerario_al_matricular AFTER INSERT OR UPDATE OF estado ON academy.matriculas FOR EACH ROW EXECUTE FUNCTION crear_itinerario_al_matricular()";
-
-const VERSION_BY_ID = new Map<string, number>(
-  MIGRATION_VERSIONS.map((id, index) => [id, index + 1]),
-);
-
-function checksum(sql: string): string {
-  return createHash("sha256").update(sql.replace(/\r\n/g, "\n")).digest("hex");
-}
+const CHECKSUM_SQL = (sql: string) =>
+  createHash("sha256").update(sql.replace(/\r\n/g, "\n")).digest("hex");
 
 function normalizeSql(sql: string): string {
   return sql
@@ -384,101 +294,114 @@ function normalizeSql(sql: string): string {
     .replace(/\s+/g, "");
 }
 
-function normalizeFunctionSource(sql: string): string {
-  return sql.replace(/\r\n/g, "\n").replace(/\s+/g, "").toLowerCase();
-}
-
-function normalizeColumnArray(value: unknown): string[] | null {
-  if (Array.isArray(value)) {
-    return value.every((column) => typeof column === "string")
-      ? value.filter((column): column is string => typeof column === "string")
-      : null;
+function normalizeColumns(value: unknown): string[] | null {
+  if (Array.isArray(value) && value.every((item) => typeof item === "string")) {
+    return value as string[];
   }
-  if (typeof value !== "string") return null;
-
-  const literal = value.trim();
-  if (!literal.startsWith("{") || !literal.endsWith("}")) return null;
-  const body = literal.slice(1, -1);
-  if (body === "") return [];
-
-  const columns: string[] = [];
-  let token = "";
-  let quoted = false;
-  let wasQuoted = false;
-  let justClosedQuote = false;
-
-  const pushToken = (): boolean => {
-    const column = wasQuoted ? token : token.trim();
-    if (column === "" || (!wasQuoted && column.toUpperCase() === "NULL")) return false;
-    columns.push(column);
-    token = "";
-    wasQuoted = false;
-    return true;
-  };
-
-  for (let index = 0; index < body.length; index += 1) {
-    const character = body[index];
-    if (quoted) {
-      if (character === "\\") {
-        index += 1;
-        if (index >= body.length) return null;
-        token += body[index];
-      } else if (character === "\"") {
-        quoted = false;
-        justClosedQuote = true;
-      } else {
-        token += character;
-      }
-      continue;
-    }
-
-    if (justClosedQuote) {
-      if (/\s/.test(character)) continue;
-      if (character !== ",") return null;
-      if (!pushToken()) return null;
-      justClosedQuote = false;
-    } else if (character === ",") {
-      if (!pushToken()) return null;
-    } else if (character === "\"" && token.trim() === "") {
-      token = "";
-      quoted = true;
-      wasQuoted = true;
-    } else if (character === "\"") {
-      return null;
-    } else if (character === "\\") {
-      index += 1;
-      if (index >= body.length) return null;
-      token += body[index];
-    } else if (character === "{" || character === "}") {
-      return null;
-    } else {
-      token += character;
-    }
+  if (typeof value !== "string" || !value.startsWith("{") || !value.endsWith("}")) {
+    return null;
   }
-
-  if (quoted || !pushToken()) return null;
-  return columns;
+  const body = value.slice(1, -1);
+  return body === "" ? [] : body.split(",");
 }
 
-function sameColumns(actual: unknown, expected: string[], ordered = true): boolean {
-  const normalized = normalizeColumnArray(actual);
-  if (normalized === null) return false;
-  const actualColumns = ordered ? normalized : [...normalized].sort();
-  const expectedColumns = ordered ? expected : [...expected].sort();
-  return JSON.stringify(actualColumns) === JSON.stringify(expectedColumns);
-}
-
-function extractItineraryFunctionSource(sql: string): string | null {
-  const match = sql.match(
-    /CREATE OR REPLACE FUNCTION academy\.crear_itinerario_al_matricular\(\)[\s\S]*?\bAS\s+\$\$([\s\S]*?)\$\$;/i,
+function expectedIndex(
+  indexes: IndexRow[],
+  name: string,
+  column: string,
+  predicate: string,
+): boolean {
+  const index = indexes.find((row) => row.index_name === name);
+  return Boolean(
+    index
+    && index.table_name === "evaluaciones"
+    && index.table_schema === "academy"
+    && index.access_method === "btree"
+    && index.is_unique
+    && index.is_valid
+    && index.is_ready
+    && index.has_no_included_columns
+    && JSON.stringify(normalizeColumns(index.columns)) === JSON.stringify([column])
+    && index.predicate !== null
+    && normalizeSql(index.predicate) === normalizeSql(predicate),
   );
-  return match?.[1] ?? null;
 }
 
-async function inLockedTransaction<T>(
-  client: PoolClient,
-  action: () => Promise<T>,
-): Promise<T> {
+function assertFinalSchema(
+  indexes: IndexRow[],
+  constraints: ConstraintRow[],
+  columns: Array<{ table_name: string; column_name: string; udt_name: string; is_nullable: string }>,
+): void {
+  const issues: string[] = [];
+  if (!expectedIndex(
+    indexes,
+    "uq_evaluacion_final_curso",
+    "curso_id",
+    "(((tipo)::text = 'final'::text) AND (curso_id IS NOT NULL))",
+  )) {
+    issues.push("uq_evaluacion_final_curso no conserva su definición por curso");
+  }
+  if (!expectedIndex(
+    indexes,
+    "uq_evaluacion_cuestionario_video",
+    "contenido_id",
+    "((tipo)::text = 'cuestionario_video'::text)",
+  )) {
+    issues.push("uq_evaluacion_cuestionario_video no es único por contenido");
+  }
+
+  const constraint = (table: string, name: string) =>
+    constraints.find((row) => row.table_name === table && row.constraint_name === name);
+  const typeCheck = constraint("evaluaciones", "ck_evaluaciones_tipo");
+  if (
+    !typeCheck?.validated
+    || !normalizeSql(typeCheck.definition).includes("cuestionario_video")
+  ) {
+    issues.push("ck_evaluaciones_tipo no permite cuestionario_video");
+  }
+  const locationCheck = constraint("evaluaciones", "ck_evaluaciones_ubicacion");
+  if (
+    !locationCheck?.validated
+    || !normalizeSql(locationCheck.definition).includes("cuestionario_video")
+    || !normalizeSql(locationCheck.definition).includes("'final'")
+    || !normalizeSql(locationCheck.definition).includes("curso_idisnotnull")
+  ) {
+    issues.push("ck_evaluaciones_ubicacion no conserva las ubicaciones de final y vídeo");
+  }
+  const appearanceCheck = constraint("preguntas", "ck_preguntas_tiempo_aparicion");
+  if (!appearanceCheck?.validated || !normalizeSql(appearanceCheck.definition).includes("tiempo_aparicion>=0")) {
+    issues.push("ck_preguntas_tiempo_aparicion falta o es incompatible");
+  }
+  const interactionCheck = constraint("preguntas", "ck_preguntas_tipo_interaccion");
+  if (
+    !interactionCheck?.validated
+    || !normalizeSql(interactionCheck.definition).includes("ordenar")
+    || !normalizeSql(interactionCheck.definition).includes("completar_espacios")
+  ) {
+    issues.push("ck_preguntas_tipo_interaccion no permite los tipos requeridos");
+  }
+
+  for (const [column, type] of [
+    ["tiempo_aparicion", "int4"],
+    ["tiempo_video", "int4"],
+    ["tipo_interaccion", "varchar"],
+  ] as const) {
+    if (!columns.some((row) =>
+      row.table_name === "preguntas"
+      && row.column_name === column
+      && row.udt_name === type
+      && row.is_nullable === "YES"
+    )) {
+      issues.push(`preguntas.${column} falta o tiene tipo/nullabilidad incompatible`);
+    }
+  }
+
+  if (issues.length > 0) {
+    throw new Error(`El esquema final no coincide con la migración 008: ${issues.join("; ")}.`);
+  }
+}
+
+async function inTransaction<T>(client: PoolClient, action: () => Promise<T>): Promise<T> {
   await client.query("BEGIN");
   try {
     await client.query("SELECT pg_advisory_xact_lock($1, $2)", [LOCK_CLASS_ID, LOCK_OBJECT_ID]);
@@ -498,10 +421,25 @@ async function inLockedTransaction<T>(
   }
 }
 
-async function readHistory(client: PoolClient): Promise<HistoryRow[]> {
-  const result = await client.query<HistoryRow>(
-    "SELECT migration_id, checksum, source FROM academy.schema_migrations",
+async function verifyHistoryTable(client: PoolClient): Promise<void> {
+  const result = await client.query<{
+    columns_valid: boolean;
+    primary_key_valid: boolean;
+    source_check_valid: boolean;
+  }>(
+    HISTORY_SHAPE_QUERY,
   );
+  if (
+    !result.rows[0]?.columns_valid
+    || !result.rows[0]?.primary_key_valid
+    || !result.rows[0]?.source_check_valid
+  ) {
+    throw new Error("academy.schema_migrations existe con una estructura incompatible.");
+  }
+}
+
+async function readHistory(client: PoolClient): Promise<HistoryRow[]> {
+  const result = await client.query<HistoryRow>(HISTORY_QUERY);
   return result.rows;
 }
 
@@ -514,424 +452,8 @@ async function insertHistory(
   await client.query(
     `INSERT INTO academy.schema_migrations (migration_id, checksum, source)
      VALUES ($1, $2, $3)`,
-    [id, checksum(sql), source],
+    [id, CHECKSUM_SQL(sql), source],
   );
-}
-
-async function readSchemaSnapshot(client: PoolClient): Promise<SchemaSnapshot> {
-  const tableResult = await client.query<TableRow>(REQUIRED_TABLES_QUERY, [REQUIRED_TABLES]);
-  const missingTables = tableResult.rows
-    .filter((table) => !table.present)
-    .map((table) => table.table_name);
-  if (missingTables.length > 0) {
-    return { missingTables, columns: [], constraints: [], indexes: [], functions: [], triggers: [] };
-  }
-
-  const columns = await client.query<ColumnRow>(COLUMNS_QUERY);
-  const constraints = await client.query<ConstraintRow>(CONSTRAINTS_QUERY, [[
-    "usuarios",
-    "contenidos",
-    "itinerarios",
-    "itinerario_contenidos",
-    "evaluaciones",
-    "preguntas",
-  ]]);
-  const indexes = await client.query<IndexRow>(INDEXES_QUERY, [INDEX_NAMES]);
-  const functions = await client.query<FunctionRow>(FUNCTIONS_QUERY);
-  const triggers = await client.query<TriggerRow>(TRIGGERS_QUERY);
-
-  return {
-    missingTables,
-    columns: columns.rows,
-    constraints: constraints.rows,
-    indexes: indexes.rows,
-    functions: functions.rows,
-    triggers: triggers.rows,
-  };
-}
-
-function findColumn(snapshot: SchemaSnapshot, table: string, column: string): ColumnRow | undefined {
-  return snapshot.columns.find((row) => row.table_name === table && row.column_name === column);
-}
-
-function findConstraint(
-  snapshot: SchemaSnapshot,
-  table: string,
-  name: string,
-): ConstraintRow | undefined {
-  return snapshot.constraints.find(
-    (row) => row.table_name === table && row.constraint_name === name,
-  );
-}
-
-function hasExpectedConstraint(
-  snapshot: SchemaSnapshot,
-  table: string,
-  name: string,
-  type: ConstraintRow["constraint_type"],
-  definition: string,
-  columns: string[],
-): boolean {
-  const constraint = findConstraint(snapshot, table, name);
-  return Boolean(
-    constraint
-    && constraint.constraint_type === type
-    && constraint.validated
-    && normalizeSql(constraint.definition) === normalizeSql(definition)
-    && sameColumns(constraint.local_columns, columns, type !== "c"),
-  );
-}
-
-function hasForeignKey(
-  snapshot: SchemaSnapshot,
-  table: string,
-  columns: string[],
-  referencedTable: string,
-  referencedColumns: string[],
-): boolean {
-  return snapshot.constraints.some((constraint) =>
-    constraint.table_name === table
-    && constraint.constraint_type === "f"
-    && constraint.validated
-    && constraint.referenced_table === referencedTable
-    && constraint.delete_action === "c"
-    && sameColumns(constraint.local_columns, columns)
-    && sameColumns(constraint.referenced_columns, referencedColumns),
-  );
-}
-
-function hasExpectedColumn(
-  snapshot: SchemaSnapshot,
-  expected: {
-    table: string;
-    column: string;
-    type: string;
-    nullable: "YES" | "NO";
-    default?: string | null;
-    maxLength?: number;
-  },
-): boolean {
-  const actual = findColumn(snapshot, expected.table, expected.column);
-  if (
-    !actual
-    || actual.udt_name !== expected.type
-    || actual.is_nullable !== expected.nullable
-    || (expected.maxLength !== undefined && actual.character_maximum_length !== expected.maxLength)
-  ) {
-    return false;
-  }
-  if (expected.default === undefined) return true;
-  const actualDefault = actual.column_default?.replace(/::[a-z ]+$/i, "").replace(/[()]/g, "") ?? null;
-  return actualDefault === expected.default;
-}
-
-function hasExpectedIndex(
-  snapshot: SchemaSnapshot,
-  name: string,
-  table: string,
-  columns: string[],
-  unique: boolean,
-  predicate: string | string[] | null,
-): boolean {
-  const index = snapshot.indexes.find((row) => row.index_name === name);
-  const expectedPredicates = Array.isArray(predicate) ? predicate : [predicate];
-  const predicateMatches = index && expectedPredicates.some((expectedPredicate) =>
-    expectedPredicate === null
-      ? index.predicate === null
-      : index.predicate !== null
-        && normalizeSql(index.predicate) === normalizeSql(expectedPredicate),
-  );
-  return Boolean(
-    index
-    && index.table_name === table
-    && index.access_method === "btree"
-    && index.is_unique === unique
-    && index.is_valid
-    && index.is_ready
-    && sameColumns(index.columns, columns)
-    && predicateMatches,
-  );
-}
-
-function checkConstraint(
-  snapshot: SchemaSnapshot,
-  table: string,
-  name: string,
-  definition: string,
-  columns: string[],
-): boolean {
-  return hasExpectedConstraint(snapshot, table, name, "c", definition, columns);
-}
-
-function validateSchemaVersion(
-  snapshot: SchemaSnapshot,
-  version: number,
-  migrations: Migration[],
-): string[] {
-  const issues: string[] = snapshot.missingTables.map((table) => `falta la tabla academy.${table}`);
-  if (issues.length > 0) return issues;
-
-  const requireColumn = (column: Parameters<typeof hasExpectedColumn>[1], label: string) => {
-    if (!hasExpectedColumn(snapshot, column)) issues.push(`columna ${label} ausente o incompatible`);
-  };
-  const requireConstraint = (
-    table: string,
-    name: string,
-    definition: string,
-    columns: string[],
-  ) => {
-    if (!checkConstraint(snapshot, table, name, definition, columns)) {
-      issues.push(`restricción ${table}.${name} ausente o con definición incorrecta`);
-    }
-  };
-  const requireUniqueConstraint = (table: string, name: string, columns: string[]) => {
-    if (!hasExpectedConstraint(snapshot, table, name, "u", `UNIQUE (${columns.join(", ")})`, columns)) {
-      issues.push(`restricción única ${table}.${name} ausente o incompatible`);
-    }
-  };
-  const requireIndex = (
-    name: string,
-    table: string,
-    columns: string[],
-    predicate: string | string[] | null,
-    unique = true,
-  ) => {
-    if (!hasExpectedIndex(snapshot, name, table, columns, unique, predicate)) {
-      issues.push(`índice ${name} ausente, inválido o con columnas/predicado incorrectos`);
-    }
-  };
-
-  if (version >= 1) {
-    requireColumn({ table: "usuarios", column: "edad", type: "int2", nullable: "YES" }, "usuarios.edad");
-    requireColumn({
-      table: "usuarios",
-      column: "consentimiento_datos",
-      type: "bool",
-      nullable: "NO",
-      default: "false",
-    }, "usuarios.consentimiento_datos");
-    requireColumn({
-      table: "usuarios",
-      column: "fecha_consentimiento_datos",
-      type: "timestamptz",
-      nullable: "YES",
-    }, "usuarios.fecha_consentimiento_datos");
-    requireColumn({
-      table: "usuarios",
-      column: "bolsa_trabajo",
-      type: "bool",
-      nullable: "NO",
-      default: "false",
-    }, "usuarios.bolsa_trabajo");
-    requireConstraint("usuarios", "ck_usuarios_edad_rango", CHECK_DEFINITIONS.userAge, ["edad"]);
-    requireConstraint(
-      "usuarios",
-      "ck_usuarios_consentimiento_consistente",
-      CHECK_DEFINITIONS.userConsent,
-      ["consentimiento_datos", "fecha_consentimiento_datos"],
-    );
-    requireConstraint(
-      "usuarios",
-      "ck_usuarios_bolsa_solo_adultos",
-      CHECK_DEFINITIONS.userEmployment,
-      ["edad", "bolsa_trabajo"],
-    );
-  }
-
-  if (version >= 2) {
-    requireColumn({
-      table: "itinerario_contenidos",
-      column: "modulo_id",
-      type: "int8",
-      nullable: "NO",
-    }, "itinerario_contenidos.modulo_id");
-    requireUniqueConstraint("contenidos", "uq_contenidos_id_modulo", ["id", "modulo_id"]);
-    requireUniqueConstraint("itinerarios", "uq_itinerarios_id_modulo", ["id", "modulo_id"]);
-    if (!hasForeignKey(
-      snapshot,
-      "itinerario_contenidos",
-      ["contenido_id", "modulo_id"],
-      "contenidos",
-      ["id", "modulo_id"],
-    )) {
-      issues.push("FK fk_itinerario_contenido_modulo ausente o con relación/acción incorrecta");
-    }
-    if (!hasForeignKey(
-      snapshot,
-      "itinerario_contenidos",
-      ["itinerario_id", "modulo_id"],
-      "itinerarios",
-      ["id", "modulo_id"],
-    )) {
-      issues.push("FK fk_itinerario_padre_modulo ausente o con relación/acción incorrecta");
-    }
-    requireIndex(
-      "idx_itinerario_contenidos_itinerario_orden",
-      "itinerario_contenidos",
-      ["itinerario_id", "orden"],
-      null,
-      false,
-    );
-
-    const expectedFunction = migrations.find(({ id }) =>
-      id === MIGRATION_VERSIONS[version >= 3 ? 2 : 1],
-    );
-    const expectedSource = expectedFunction ? extractItineraryFunctionSource(expectedFunction.sql) : null;
-    const functionRow = snapshot.functions.find(
-      (row) => row.function_name === "crear_itinerario_al_matricular",
-    );
-    if (!functionRow) {
-      issues.push("función academy.crear_itinerario_al_matricular ausente");
-    } else if (
-      functionRow.language !== "plpgsql"
-      || functionRow.result_type !== "trigger"
-    ) {
-      issues.push("función academy.crear_itinerario_al_matricular con firma incompatible");
-    } else if (
-      !expectedSource
-      || normalizeFunctionSource(functionRow.source) !== normalizeFunctionSource(expectedSource)
-    ) {
-      issues.push("función academy.crear_itinerario_al_matricular con cuerpo incompatible");
-    }
-
-    const triggerRow = snapshot.triggers.find(
-      (row) => row.trigger_name === "trg_crear_itinerario_al_matricular",
-    );
-    const expectedTrigger = normalizeSql(EXPECTED_TRIGGER_DEFINITION).replace(/academy\./g, "");
-    if (
-      !triggerRow
-      || triggerRow.table_name !== "matriculas"
-      || triggerRow.function_name !== "crear_itinerario_al_matricular"
-      || triggerRow.enabled !== "O"
-      || triggerRow.is_internal
-      || normalizeSql(triggerRow.definition).replace(/academy\./g, "") !== expectedTrigger
-    ) {
-      issues.push("trigger trg_crear_itinerario_al_matricular ausente o con definición incompatible");
-    }
-  }
-
-  if (version >= 3) {
-    requireColumn({
-      table: "itinerarios",
-      column: "orden_personalizado",
-      type: "int4",
-      nullable: "NO",
-      default: "1",
-    }, "itinerarios.orden_personalizado");
-    requireColumn({
-      table: "evaluaciones",
-      column: "curso_id",
-      type: "int8",
-      nullable: "YES",
-    }, "evaluaciones.curso_id");
-    requireColumn({
-      table: "evaluaciones",
-      column: "modulo_id",
-      type: "int8",
-      nullable: "YES",
-    }, "evaluaciones.modulo_id");
-    if (!hasForeignKey(snapshot, "evaluaciones", ["curso_id"], "cursos", ["id"])) {
-      issues.push("FK de evaluaciones.curso_id a cursos.id ausente o incompatible");
-    }
-    requireConstraint(
-      "itinerarios",
-      "ck_itinerarios_orden_personalizado",
-      CHECK_DEFINITIONS.itineraryOrder,
-      ["orden_personalizado"],
-    );
-    const locationDefinition = version >= 4 ? CHECK_DEFINITIONS.evaluationLocationV4 : CHECK_DEFINITION_V3;
-    requireConstraint(
-      "evaluaciones",
-      "ck_evaluaciones_ubicacion",
-      locationDefinition,
-      ["tipo", "contenido_id", "curso_id", "modulo_id"],
-    );
-    requireIndex(
-      "uq_evaluacion_inicial_curso",
-      "evaluaciones",
-      ["curso_id"],
-      INDEX_PREDICATES.initialCourse,
-    );
-    requireIndex(
-      "uq_evaluacion_inicial",
-      "evaluaciones",
-      ["modulo_id"],
-      [INDEX_PREDICATES.initialModule, INDEX_PREDICATES.initialModuleLegacy],
-    );
-  }
-
-  if (version >= 4) {
-    requireColumn({
-      table: "evaluaciones",
-      column: "tipo",
-      type: "varchar",
-      nullable: "NO",
-      maxLength: 20,
-    }, "evaluaciones.tipo");
-    requireColumn({
-      table: "preguntas",
-      column: "tiempo_aparicion",
-      type: "int4",
-      nullable: "YES",
-    }, "preguntas.tiempo_aparicion");
-    requireColumn({
-      table: "preguntas",
-      column: "tiempo_video",
-      type: "int4",
-      nullable: "YES",
-    }, "preguntas.tiempo_video");
-    requireColumn({
-      table: "preguntas",
-      column: "tipo_interaccion",
-      type: "varchar",
-      nullable: "YES",
-      maxLength: 30,
-    }, "preguntas.tipo_interaccion");
-    requireConstraint(
-      "evaluaciones",
-      "ck_evaluaciones_tipo",
-      CHECK_DEFINITIONS.evaluationType,
-      ["tipo"],
-    );
-    requireIndex(
-      "uq_evaluacion_cuestionario_video",
-      "evaluaciones",
-      ["contenido_id"],
-      INDEX_PREDICATES.video,
-    );
-    requireIndex(
-      "uq_evaluacion_intermedia",
-      "evaluaciones",
-      ["contenido_id"],
-      INDEX_PREDICATES.intermediate,
-    );
-    requireIndex(
-      "uq_evaluacion_final",
-      "evaluaciones",
-      ["contenido_id"],
-      INDEX_PREDICATES.final,
-    );
-    requireConstraint(
-      "preguntas",
-      "preguntas_tiempo_video_check",
-      "CHECK ((tiempo_video >= 0))",
-      ["tiempo_video"],
-    );
-    requireConstraint(
-      "preguntas",
-      "ck_preguntas_tiempo_aparicion",
-      CHECK_DEFINITIONS.questionAppearance,
-      ["tiempo_aparicion"],
-    );
-    requireConstraint(
-      "preguntas",
-      "ck_preguntas_tipo_interaccion",
-      CHECK_DEFINITIONS.questionInteraction,
-      ["tipo_interaccion"],
-    );
-  }
-
-  return issues;
 }
 
 async function isPristine(client: PoolClient): Promise<boolean> {
@@ -939,292 +461,143 @@ async function isPristine(client: PoolClient): Promise<boolean> {
   return result.rows[0]?.pristine ?? false;
 }
 
-async function assessSeed(client: PoolClient): Promise<SeedAssessment> {
+async function assertRequiredSchema(client: PoolClient): Promise<void> {
+  const tables = await client.query<{ table_name: string; present: boolean }>(
+    REQUIRED_TABLES_QUERY,
+    [REQUIRED_TABLES],
+  );
+  const missing = tables.rows.filter(({ present }) => !present).map(({ table_name }) => table_name);
+  if (missing.length > 0) {
+    throw new Error(`Faltan tablas del esquema bootstrap: ${missing.join(", ")}.`);
+  }
+}
+
+async function assessSeed(client: PoolClient): Promise<
+  | { status: "absent" }
+  | { status: "present" }
+  | { status: "ambiguous"; reason: string }
+> {
   const result = await client.query<SeedProfile>(SEED_PROFILE_QUERY, [SEED_TITLE, LESSON_TITLES]);
   const profiles = result.rows;
-  const exactTitleProfiles = profiles.filter((profile) => profile.exact_title);
-
-  const isComplete = (profile: SeedProfile) =>
+  const exact = profiles.filter(({ exact_title }) => exact_title);
+  const complete = (profile: SeedProfile) =>
     profile.module_count === 10
     && profile.content_count === 10
-    && profile.known_module_count === 10
-    && profile.known_video_count === 10
     && profile.intermediate_evaluation_count === 10
     && profile.original_intermediate_question_count === 20
     && profile.course_initial_evaluation_count === 1
     && profile.course_initial_question_count === 10;
 
-  if (exactTitleProfiles.length === 1 && isComplete(exactTitleProfiles[0])) {
-    return { status: "present", courseId: exactTitleProfiles[0].course_id };
-  }
-
-  const candidates = profiles.filter((profile) =>
-    profile.cs50p_hint || profile.known_video_count > 0 || profile.known_module_count >= 2,
+  if (exact.length === 1 && complete(exact[0])) return { status: "present" };
+  const candidates = profiles.some((profile) =>
+    profile.cs50p_hint
+    || profile.module_count > 0
+    || profile.content_count > 0,
   );
-  if (exactTitleProfiles.length > 0 || candidates.length > 0) {
-    const reason = exactTitleProfiles.length > 1
-      ? "hay más de un curso con el título CS50P esperado"
-      : "hay datos compatibles con el seed, pero su título o estructura no coincide con los diez vídeos esperados";
-    return { status: "ambiguous", reason };
+  if (exact.length > 0 || candidates) {
+    return {
+      status: "ambiguous",
+      reason: "hay datos CS50P parciales o con un título/estructura diferente",
+    };
   }
-
   return { status: "absent" };
 }
 
-function versionForMigration(id: string): number | undefined {
-  return VERSION_BY_ID.get(id);
-}
-
-function migrationIdForVersion(version: number): string {
-  return MIGRATION_VERSIONS[version - 1];
-}
-
-function assertSchemaVersion(snapshot: SchemaSnapshot, version: number, migrations: Migration[]): void {
-  const issues = validateSchemaVersion(snapshot, version, migrations);
-  if (issues.length > 0) {
+function validateMigrationSet(migrations: Migration[], seed: MigrationSeed): void {
+  if (seed.id !== SEED_ID) {
+    throw new Error(`El identificador del seed debe ser ${SEED_ID}.`);
+  }
+  const ids = migrations.map(({ id }) => id);
+  if (JSON.stringify(ids) !== JSON.stringify(MIGRATION_IDS)) {
     throw new Error(
-      `Esquema incompatible con ${migrationIdForVersion(version)}: ${issues.join("; ")}.`,
+      `La secuencia debe ser exactamente ${MIGRATION_IDS.join(", ")}; se recibió ${ids.join(", ")}.`,
     );
   }
+  if (new Set([...ids, seed.id]).size !== ids.length + 1) {
+    throw new Error("Hay identificadores de migración o seed duplicados.");
+  }
 }
 
-function isKnownPristineInitializer(snapshot: SchemaSnapshot, migrations: Migration[]): boolean {
-  const issues = validateSchemaVersion(snapshot, MIGRATION_VERSIONS.length, migrations);
-  const allowedIssues: string[] = [];
-  const indexName = "idx_itinerario_contenidos_itinerario_orden";
-  if (!snapshot.indexes.some((index) => index.index_name === indexName)) {
-    allowedIssues.push(`índice ${indexName} ausente, inválido o con columnas/predicado incorrectos`);
-  }
-
-  const expectedSource = extractItineraryFunctionSource(
-    migrations.find(({ id }) => id === MIGRATION_VERSIONS[2])?.sql ?? "",
-  );
-  const functionRow = snapshot.functions.find(
-    (row) => row.function_name === "crear_itinerario_al_matricular",
-  );
-  if (
-    functionRow
-    && functionRow.language === "plpgsql"
-    && functionRow.result_type === "trigger"
-    && expectedSource
-    && normalizeFunctionSource(functionRow.source) !== normalizeFunctionSource(expectedSource)
-  ) {
-    allowedIssues.push("función academy.crear_itinerario_al_matricular con cuerpo incompatible");
-  }
-
-  return issues.length === allowedIssues.length
-    && issues.every((issue) => allowedIssues.includes(issue));
-}
-
-async function ensureHistory(
-  client: PoolClient,
+function validateHistory(
+  history: HistoryRow[],
   migrations: Migration[],
   seed: MigrationSeed,
-): Promise<{ baselined: string[]; seedBaselined: boolean }> {
-  return inLockedTransaction(client, async () => {
-    const schemaExists = await client.query<{ exists: boolean }>(
-      "SELECT to_regnamespace('academy') IS NOT NULL AS exists",
-    );
-    if (!schemaExists.rows[0]?.exists) {
-      throw new Error("No existe el esquema academy; no se creó el historial.");
+): Set<string> {
+  const byId = new Map([...migrations.map((migration) => [migration.id, migration] as const)]);
+  const seen = new Set<string>();
+  for (const row of history) {
+    if (seen.has(row.migration_id)) {
+      throw new Error(`El historial contiene el identificador duplicado ${row.migration_id}.`);
+    }
+    seen.add(row.migration_id);
+    if (!["migration", "baseline", "seed"].includes(row.source)) {
+      throw new Error(`El historial tiene un origen inválido para ${row.migration_id}.`);
     }
 
-    await client.query(`
-      CREATE TABLE IF NOT EXISTS academy.schema_migrations (
-        migration_id TEXT PRIMARY KEY,
-        checksum TEXT NOT NULL,
-        applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
-        source TEXT NOT NULL CHECK (source IN ('migration', 'baseline', 'seed'))
-      )
-    `);
-
-    const history = await readHistory(client);
-    const knownChecksums = new Map([
-      ...migrations.map((migration) => [migration.id, checksum(migration.sql)] as const),
-      [seed.id, checksum(seed.sql)] as const,
-    ]);
-
-    for (const row of history) {
-      const expectedChecksum = knownChecksums.get(row.migration_id);
-      if (expectedChecksum === undefined) {
-        throw new Error(`El historial contiene una migración desconocida: ${row.migration_id}.`);
-      }
-      if (row.checksum !== expectedChecksum) {
+    if (row.migration_id === LEGACY_VIDEO_MIGRATION_ID) {
+      if (row.checksum !== LEGACY_VIDEO_MIGRATION_CHECKSUM) {
         throw new Error(
-          `El checksum de ${row.migration_id} no coincide con el historial. No se ejecutó ningún cambio.`,
+          "El checksum de 004_cuestionarios_video no coincide con la migración histórica conocida.",
         );
       }
+      continue;
     }
 
-    const recordedMigrationIds = new Set(
-      history
-        .map(({ migration_id }) => migration_id)
-        .filter((id) => id !== seed.id),
-    );
-    let foundGap = false;
-    for (const migration of migrations) {
-      if (!recordedMigrationIds.has(migration.id)) {
-        foundGap = true;
-      } else if (foundGap) {
-        throw new Error("El historial de migraciones tiene un hueco; se abortó sin aplicar SQL.");
-      }
+    const expected = row.migration_id === seed.id
+      ? CHECKSUM_SQL(seed.sql)
+      : byId.has(row.migration_id)
+        ? CHECKSUM_SQL(byId.get(row.migration_id)!.sql)
+        : undefined;
+    if (expected === undefined) {
+      throw new Error(`El historial contiene una migración desconocida: ${row.migration_id}.`);
     }
-
-    const recordedMigrations = migrations.filter(({ id }) => recordedMigrationIds.has(id));
-    const latestRecorded = recordedMigrations[recordedMigrations.length - 1];
-    if (history.length > 0 && !latestRecorded) {
-      throw new Error("El historial no contiene una migración válida; se requiere revisión manual.");
-    }
-    const seedRecorded = history.some(({ migration_id }) => migration_id === seed.id);
-    if (seedRecorded && (!latestRecorded || latestRecorded.id !== LEGACY_BASELINE_VERSION)) {
-      throw new Error("El seed figura aplicado sin tener registradas todas las migraciones 001–004.");
-    }
-
-    const snapshot = await readSchemaSnapshot(client);
-    const pristine = snapshot.missingTables.length === 0 ? await isPristine(client) : false;
-    const finalVersion = MIGRATION_VERSIONS.length;
-
-    if (history.length === 0) {
-      if (pristine) {
-        const issues = validateSchemaVersion(snapshot, finalVersion, migrations);
-        if (issues.length > 0 && !isKnownPristineInitializer(snapshot, migrations)) {
-          throw new Error(
-            `La instalación vacía no coincide con Database.sql ni con el esquema final 004: ${issues.join("; ")}.`,
-          );
-        }
-        const seedState = await assessSeed(client);
-        if (seedState.status !== "absent") {
-          throw new Error(
-            "La base parece vacía, pero hay indicios de seed CS50P; se abortó para revisión manual.",
-          );
-        }
-        return { baselined: [], seedBaselined: false };
-      }
-
-      assertSchemaVersion(snapshot, finalVersion, migrations);
-      const seedState = await assessSeed(client);
-      if (seedState.status === "ambiguous") {
-        throw new Error(`No se puede reconocer con seguridad el seed CS50P: ${seedState.reason}.`);
-      }
-
-      for (const migration of migrations) {
-        await insertHistory(client, migration.id, migration.sql, "baseline");
-      }
-      if (seedState.status === "present") {
-        await insertHistory(client, seed.id, seed.sql, "baseline");
-      }
-      return {
-        baselined: migrations.map(({ id }) => id),
-        seedBaselined: seedState.status === "present",
-      };
-    }
-
-    const recordedVersion = versionForMigration(latestRecorded.id);
-    if (recordedVersion === undefined) {
-      throw new Error(`No existe verificador estructural para ${latestRecorded.id}.`);
-    }
-    assertSchemaVersion(snapshot, recordedVersion, migrations);
-
-    if (!pristine && recordedVersion < finalVersion) {
-      const newerSchemaVersion = MIGRATION_VERSIONS
-        .map((_, index) => index + 1)
-        .filter((version) => version > recordedVersion)
-        .find((version) => validateSchemaVersion(snapshot, version, migrations).length === 0);
-      if (newerSchemaVersion !== undefined) {
-        throw new Error(
-          `El esquema parece llegar a ${migrationIdForVersion(newerSchemaVersion)}, ` +
-          `pero el historial termina en ${latestRecorded.id}; se abortó por historial incompleto.`,
-        );
-      }
+    const recognizedLegacyChecksum =
+      LEGACY_RUNNER_CHECKSUMS[row.migration_id]?.includes(row.checksum) ?? false;
+    if (row.checksum !== expected && !recognizedLegacyChecksum) {
       throw new Error(
-        `La base está poblada y el historial termina en ${latestRecorded.id}; ` +
-        "no se aplicarán migraciones pendientes sobre datos existentes sin un baseline confirmado.",
+        `El checksum de ${row.migration_id} no coincide con el historial; se abortó sin aplicar SQL.`,
       );
     }
+  }
 
-    const seedState = await assessSeed(client);
-    if (seedState.status === "ambiguous") {
-      throw new Error(`No se puede reconocer con seguridad el seed CS50P: ${seedState.reason}.`);
+  const recorded = new Set(history.map(({ migration_id }) => migration_id));
+  let gap = false;
+  for (let index = 0; index < MIGRATION_IDS.length; index += 1) {
+    const id = MIGRATION_IDS[index];
+    if (recorded.has(id)) {
+      if (gap) {
+        throw new Error("El historial tiene un hueco; se abortó sin aplicar SQL.");
+      }
+    } else {
+      gap = true;
+      if (MIGRATION_IDS.slice(index + 1).some((laterId) => recorded.has(laterId))) {
+        throw new Error("El historial tiene una migración posterior sin las anteriores.");
+      }
     }
-    if (seedRecorded && seedState.status !== "present") {
-      throw new Error("El historial registra el seed, pero su estructura ya no coincide con CS50P.");
-    }
+  }
 
-    let seedBaselined = false;
-    if (!seedRecorded && seedState.status === "present") {
-      await insertHistory(client, seed.id, seed.sql, "baseline");
-      seedBaselined = true;
-    }
-
-    return { baselined: [], seedBaselined };
-  });
+  const seedRecorded = recorded.has(seed.id);
+  const recordedAfterSeed = MIGRATION_IDS.slice(3).some((id) => recorded.has(id));
+  if (seedRecorded && !MIGRATION_IDS.slice(0, 3).every((id) => recorded.has(id))) {
+    throw new Error("El historial registra el seed antes de completar 001–003.");
+  }
+  if (recordedAfterSeed && !seedRecorded) {
+    throw new Error("Hay migraciones posteriores a 003 sin registro del seed.");
+  }
+  if (recorded.has(LEGACY_VIDEO_MIGRATION_ID)
+    && !MIGRATION_IDS.slice(0, 3).every((id) => recorded.has(id))) {
+    throw new Error("La 004 histórica figura aplicada sin registrar 001–003.");
+  }
+  return recorded;
 }
 
-async function runMigration(
-  client: PoolClient,
-  migration: Migration,
-  migrations: Migration[],
-): Promise<boolean> {
-  return inLockedTransaction(client, async () => {
-    const result = await client.query<{ checksum: string }>(
-      "SELECT checksum FROM academy.schema_migrations WHERE migration_id = $1",
-      [migration.id],
-    );
-    if (result.rows.length > 0) {
-      if (result.rows[0].checksum !== checksum(migration.sql)) {
-        throw new Error(`El checksum de ${migration.id} cambió desde que fue aplicada.`);
-      }
-      return false;
-    }
-
-    await client.query(migration.sql);
-    const snapshot = await readSchemaSnapshot(client);
-    const version = versionForMigration(migration.id);
-    if (version === undefined) {
-      throw new Error(`No existe verificador estructural para ${migration.id}.`);
-    }
-    assertSchemaVersion(snapshot, version, migrations);
-    await insertHistory(client, migration.id, migration.sql, "migration");
-    return true;
-  });
-}
-
-async function runSeed(
-  client: PoolClient,
-  seed: MigrationSeed,
-): Promise<boolean> {
-  return inLockedTransaction(client, async () => {
-    const result = await client.query<{ checksum: string }>(
-      "SELECT checksum FROM academy.schema_migrations WHERE migration_id = $1",
-      [seed.id],
-    );
-    if (result.rows.length > 0) {
-      if (result.rows[0].checksum !== checksum(seed.sql)) {
-        throw new Error(`El checksum del seed ${seed.id} cambió desde que fue aplicado.`);
-      }
-      return false;
-    }
-
-    const beforeSeed = await assessSeed(client);
-    if (beforeSeed.status === "ambiguous") {
-      throw new Error(`No se ejecutará el seed CS50P: ${beforeSeed.reason}.`);
-    }
-    if (beforeSeed.status === "present") {
-      throw new Error("El seed CS50P ya está presente pero no tiene registro; se requiere revisión manual.");
-    }
-
-    await client.query(seed.sql);
-    await client.query("RESET search_path");
-    const afterSeed = await assessSeed(client);
-    if (afterSeed.status !== "present") {
-      const reason = afterSeed.status === "ambiguous"
-        ? afterSeed.reason
-        : "la estructura completa esperada no aparece";
-      throw new Error(`El seed CS50P no superó su comprobación posterior: ${reason}.`);
-    }
-    await insertHistory(client, seed.id, seed.sql, "seed");
-    return true;
-  });
+async function verifyFinalSchema(client: PoolClient): Promise<void> {
+  const [indexes, constraints, columns] = await Promise.all([
+    client.query<IndexRow>(FINAL_INDEXES_QUERY),
+    client.query<ConstraintRow>(FINAL_CONSTRAINTS_QUERY),
+    client.query(FINAL_COLUMNS_QUERY),
+  ]);
+  assertFinalSchema(indexes.rows, constraints.rows, columns.rows);
 }
 
 export async function runMigrations(
@@ -1232,60 +605,94 @@ export async function runMigrations(
   migrations: Migration[],
   seed: MigrationSeed,
 ): Promise<MigrationRunSummary> {
-  if (migrations.length === 0) {
-    throw new Error("No se encontraron archivos de migración.");
-  }
-
-  const orderedMigrations = [...migrations].sort((left, right) => left.id.localeCompare(right.id, "en"));
-  const ids = [...orderedMigrations.map(({ id }) => id), seed.id];
-  if (new Set(ids).size !== ids.length) {
-    throw new Error("Hay identificadores de migración o seed duplicados.");
-  }
-  const unsupported = orderedMigrations.filter(({ id }) => !VERSION_BY_ID.has(id));
-  if (unsupported.length > 0) {
-    throw new Error(
-      `Falta verificación estructural para: ${unsupported.map(({ id }) => id).join(", ")}.`,
-    );
-  }
-  if (orderedMigrations.length !== MIGRATION_VERSIONS.length) {
-    throw new Error("Falta una migración soportada; no se puede validar una instalación completa.");
-  }
-  for (let index = 0; index < orderedMigrations.length; index += 1) {
-    if (orderedMigrations[index].id !== MIGRATION_VERSIONS[index]) {
-      throw new Error("El conjunto de migraciones no coincide con la secuencia verificada 001–004.");
-    }
-  }
-  if (seed.id !== SEED_ID) {
-    throw new Error(`El identificador del seed debe ser ${SEED_ID}.`);
-  }
-
+  validateMigrationSet(migrations, seed);
   const client = await pool.connect();
   try {
-    const baseline = await ensureHistory(client, orderedMigrations, seed);
-    const summary: MigrationRunSummary = {
-      applied: [],
-      skipped: [],
-      baselined: baseline.baselined,
-      seedApplied: false,
-      seedSkipped: false,
-      seedBaselined: baseline.seedBaselined,
-    };
-
-    for (const migration of orderedMigrations) {
-      if (await runMigration(client, migration, orderedMigrations)) {
-        summary.applied.push(migration.id);
-      } else {
-        summary.skipped.push(migration.id);
+    return await inTransaction(client, async () => {
+      const schemaExists = await client.query<{ exists: boolean }>(
+        "SELECT to_regnamespace('academy') IS NOT NULL AS exists",
+      );
+      if (!schemaExists.rows[0]?.exists) {
+        throw new Error("No existe el esquema academy; ejecute la inicialización de Database.sql.");
       }
-    }
 
-    if (await runSeed(client, seed)) {
-      summary.seedApplied = true;
-    } else {
-      summary.seedSkipped = true;
-    }
+      await client.query(`
+        CREATE TABLE IF NOT EXISTS academy.schema_migrations (
+          migration_id TEXT PRIMARY KEY,
+          checksum TEXT NOT NULL,
+          applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+          source TEXT NOT NULL CHECK (source IN ('migration', 'baseline', 'seed'))
+        )
+      `);
+      await verifyHistoryTable(client);
+      await assertRequiredSchema(client);
+      const history = await readHistory(client);
+      const recorded = validateHistory(history, migrations, seed);
 
-    return summary;
+      const summary: MigrationRunSummary = {
+        applied: [],
+        skipped: [],
+        baselined: [],
+        seedApplied: false,
+        seedSkipped: false,
+        seedBaselined: false,
+      };
+
+      if (history.length === 0) {
+        if (!(await isPristine(client))) {
+          throw new Error(
+            "La base contiene datos pero no tiene historial de migraciones. " +
+            "No se repetirán migraciones de datos sin una adopción verificada; requiere revisión manual.",
+          );
+        }
+      }
+
+      for (let index = 0; index < migrations.length; index += 1) {
+        const migration = migrations[index];
+        if (index === 3) {
+          const seedRecorded = recorded.has(seed.id);
+          const seedState = await assessSeed(client);
+          if (seedState.status === "ambiguous") {
+            throw new Error(`No se puede reconocer el seed CS50P: ${seedState.reason}.`);
+          }
+          if (seedRecorded) {
+            if (seedState.status !== "present") {
+              throw new Error("El historial registra el seed, pero CS50P está ausente o incompleto.");
+            }
+            summary.seedSkipped = true;
+          } else if (seedState.status === "present") {
+            await insertHistory(client, seed.id, seed.sql, "baseline");
+            recorded.add(seed.id);
+            summary.seedBaselined = true;
+          } else {
+            await client.query(seed.sql);
+            await client.query("RESET search_path");
+            const afterSeed = await assessSeed(client);
+            if (afterSeed.status !== "present") {
+              throw new Error("El seed CS50P no superó la validación posterior.");
+            }
+            await insertHistory(client, seed.id, seed.sql, "seed");
+            recorded.add(seed.id);
+            summary.seedApplied = true;
+          }
+        }
+
+        if (recorded.has(migration.id)) {
+          summary.skipped.push(migration.id);
+          continue;
+        }
+        await client.query(migration.sql);
+        await insertHistory(client, migration.id, migration.sql, "migration");
+        recorded.add(migration.id);
+        summary.applied.push(migration.id);
+      }
+
+      if (!recorded.has(seed.id)) {
+        throw new Error("No se registró el seed en su posición de la secuencia.");
+      }
+      await verifyFinalSchema(client);
+      return summary;
+    });
   } finally {
     client.release();
   }

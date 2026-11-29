@@ -1,0 +1,50 @@
+
+services:
+  db:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-academy}
+      POSTGRES_USER: ${POSTGRES_USER:-academy}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-academy_local}
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./DataBase/Database.sql:/docker-entrypoint-initdb.d/001-database.sql:ro
+      - ./DataBase/seeds:/seed:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-academy} -d ${POSTGRES_DB:-academy}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build: .
+    environment:
+      PORT: 3000
+      PGHOST: db
+      PGPORT: 5432
+      PGDATABASE: ${POSTGRES_DB:-academy}
+      PGUSER: ${POSTGRES_USER:-academy}
+      PGPASSWORD: ${POSTGRES_PASSWORD:-academy_local}
+      AUTH_JWT_SECRET: ${AUTH_JWT_SECRET:-}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      VOZ_URL: http://voz:5000
+    ports:
+      - "127.0.0.1:3300:3000"
+    volumes:
+      - ./media:/app/media:ro
+      - ./DataBase/seeds:/app/DataBase/seeds:ro
+    depends_on:
+      db:
+        condition: service_healthy
+      voz:
+        condition: service_started
+
+  voz:
+    build: ./voz
+
+volumes:
+  postgres_data:

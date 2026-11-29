@@ -857,6 +857,74 @@ a.itinerary-lesson__title:hover { text-decoration: underline; text-underline-off
   white-space: pre-wrap;
 }
 
+.lesson-transcript__hint {
+  margin: 18px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.lesson-transcript__panel {
+  margin-top: 0;
+}
+
+.lesson-transcript__panel--timed {
+  max-height: min(420px, 55vh);
+  margin-top: 14px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+
+.lesson-transcript__panel--timed .lesson-transcript__text {
+  display: grid;
+  gap: 2px;
+  padding-top: 0;
+  white-space: normal;
+}
+
+.lesson-transcript__fragment {
+  display: flex;
+  width: 100%;
+  align-items: flex-start;
+  gap: 18px;
+  padding: 12px 10px;
+  border: 0;
+  border-left: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  line-height: 1.6;
+  text-align: left;
+  cursor: pointer;
+}
+
+.lesson-transcript__fragment:hover {
+  background: var(--surface-tint);
+}
+
+.lesson-transcript__fragment:focus-visible {
+  outline: 2px solid var(--brand-green);
+  outline-offset: -2px;
+}
+
+.lesson-transcript__fragment[aria-current="time"] {
+  border-left-color: var(--brand-green);
+  background: #e8f7f0;
+}
+
+.lesson-transcript__timestamp {
+  flex: 0 0 42px;
+  padding-top: 2px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.lesson-transcript__fragment-copy {
+  overflow-wrap: anywhere;
+}
+
 .lesson-transcript__empty {
   margin: 18px 0 0;
   color: var(--text-secondary);

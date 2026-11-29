@@ -19,6 +19,11 @@ type LessonRow = {
   duracion_segundos: number | null;
   transcripcion_texto: string | null;
   transcripcion_idioma: string | null;
+  transcripcion_fragmentos: Array<{
+    tiempoInicio: number;
+    tiempoFin: number;
+    texto: string;
+  }> | null;
 };
 
 type DatabaseCall = { sql: string; values: unknown[] };
@@ -68,6 +73,10 @@ const lessonRow = (overrides: Partial<LessonRow> = {}): LessonRow => ({
   duracion_segundos: 600,
   transcripcion_texto: "Primera línea.\n\nSegundo párrafo.",
   transcripcion_idioma: "en",
+  transcripcion_fragmentos: [
+    { tiempoInicio: 12, tiempoFin: 18, texto: "Primera línea." },
+    { tiempoInicio: 18, tiempoFin: 24, texto: "Segundo párrafo." },
+  ],
   ...overrides,
 });
 
@@ -105,6 +114,10 @@ describe("GET /:courseId/lessons/:contentId", () => {
           transcripcion: {
             texto: "Primera línea.\n\nSegundo párrafo.",
             idioma: "en",
+            fragmentos: [
+              { tiempoInicio: 12, tiempoFin: 18, texto: "Primera línea." },
+              { tiempoInicio: 18, tiempoFin: 24, texto: "Segundo párrafo." },
+            ],
           },
         },
       });
@@ -114,6 +127,27 @@ describe("GET /:courseId/lessons/:contentId", () => {
       assert.match(detailCall?.sql ?? "", /WHEN 'en' THEN 1/);
       assert.match(detailCall?.sql ?? "", /ORDER BY CASE transcripciones\.idioma/);
       assert.match(detailCall?.sql ?? "", /END, transcripciones\.idioma, transcripciones\.id/);
+      assert.match(detailCall?.sql ?? "", /fragmento\.transcripcion_id = transcripcion\.id/);
+      assert.match(detailCall?.sql ?? "", /ORDER BY fragmento\.tiempo_inicio, fragmento\.id/);
+    } finally {
+      await stopTestServer(localServer);
+    }
+  });
+
+  test("conserva el texto completo cuando la transcripción no tiene fragmentos temporizados", async () => {
+    const { db } = createDatabase(lessonRow({ transcripcion_fragmentos: [] }));
+    const { server: localServer, url } = await startTestServer(db);
+    try {
+      const response = await fetch(`${url}/12/lessons/34`, {
+        headers: { Authorization: `Bearer ${createToken("7", JWT_SECRET)}` },
+      });
+
+      assert.equal(response.status, 200);
+      const body = await response.json() as {
+        leccion: { transcripcion: { texto: string; fragmentos: unknown[] } };
+      };
+      assert.equal(body.leccion.transcripcion.texto, "Primera línea.\n\nSegundo párrafo.");
+      assert.deepEqual(body.leccion.transcripcion.fragmentos, []);
     } finally {
       await stopTestServer(localServer);
     }
@@ -124,6 +158,7 @@ describe("GET /:courseId/lessons/:contentId", () => {
       video_url: null,
       transcripcion_texto: null,
       transcripcion_idioma: null,
+      transcripcion_fragmentos: [],
     }));
     const { server: localServer, url } = await startTestServer(db);
     try {

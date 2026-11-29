@@ -1,0 +1,56 @@
+/* Botón flotante del Tutor IA (lo añade web/tutor-boton.ts en todas las pantallas). */
+
+.tutor-fab {
+  position: fixed;
+  z-index: 50;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 52px;
+  padding: 0 20px 0 14px;
+  color: #10271c;
+  font: inherit;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+  border: 0;
+  background: var(--brand-green, #20e58a);
+  border-radius: 999px;
+  box-shadow: 0 6px 20px rgb(16 39 28 / 25%);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.tutor-fab__mascota {
+  width: 38px;
+  height: 38px;
+  margin: -6px 0 -6px -6px;
+}
+
+.tutor-fab:hover {
+  box-shadow: 0 8px 24px rgb(16 39 28 / 32%);
+  transform: translateY(-2px);
+}
+
+/* Con la ventana abierta, el botón la cierra. */
+.tutor-fab[aria-expanded="true"] {
+  background: var(--brand-paper, #ffffff);
+  box-shadow: 0 4px 14px rgb(16 39 28 / 18%);
+}
+
+.tutor-fab:focus-visible {
+  outline: 3px solid var(--brand-ink, #111111);
+  outline-offset: 3px;
+}
+
+/* Que el botón no tape el final de la página. */
+body.con-tutor-fab {
+  padding-bottom: 84px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tutor-fab {
+    transition: none;
+  }
+}

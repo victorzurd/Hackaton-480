@@ -8,6 +8,7 @@
     <title>Lección · 480 Academy</title>
     <link rel="stylesheet" href="/styles.css" />
     <script type="module" src="/dist/leccion.js"></script>
+    <script type="module" src="/dist/tutor-boton.js"></script>
   </head>
   <body data-page="leccion">
     <header class="topbar">
@@ -84,7 +85,18 @@
             <p id="lesson-transcript-empty" class="lesson-transcript__empty" hidden>
               Esta lección todavía no tiene una transcripción disponible.
             </p>
-            <div id="lesson-transcript-text" class="lesson-transcript__text"></div>
+            <p id="lesson-transcript-hint" class="lesson-transcript__hint" hidden>
+              Selecciona un fragmento para saltar a ese momento.
+            </p>
+            <div
+              id="lesson-transcript-panel"
+              class="lesson-transcript__panel"
+              role="region"
+              aria-label="Fragmentos de la transcripción"
+              tabindex="-1"
+            >
+              <div id="lesson-transcript-text" class="lesson-transcript__text"></div>
+            </div>
           </section>
         </article>
       </div>

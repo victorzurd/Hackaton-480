@@ -1,0 +1,511 @@
+/* Tutor IA: ventana de chat flotante (la crea web/tutor-boton.ts). Usa las variables de styles.css. */
+
+.tutor-panel {
+  position: fixed;
+  z-index: 60;
+  right: max(16px, env(safe-area-inset-right));
+  bottom: calc(max(16px, env(safe-area-inset-bottom)) + 64px);
+  display: flex;
+  overflow: hidden;
+  width: min(400px, calc(100vw - 32px));
+  height: min(640px, calc(100dvh - 112px));
+  flex-direction: column;
+  color: var(--text-primary);
+  font-size: 15px;
+  background: var(--surface-soft);
+  border: 1px solid var(--border-subtle);
+  border-radius: 22px;
+  box-shadow: 0 18px 48px rgb(16 39 28 / 22%);
+  animation: tutor-aparecer 0.18s ease-out;
+}
+
+@keyframes tutor-aparecer {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.98);
+  }
+}
+
+/* En el móvil ocupa la pantalla, como una app de chat. */
+@media (max-width: 520px) {
+  .tutor-panel {
+    inset: 0;
+    width: auto;
+    height: auto;
+    border: 0;
+    border-radius: 0;
+  }
+
+  body.tutor-abierto {
+    overflow: hidden;
+  }
+
+  body.tutor-abierto .tutor-fab {
+    display: none;
+  }
+}
+
+.tutor-top {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 10px 10px 14px;
+  padding-top: max(10px, env(safe-area-inset-top));
+  background: var(--brand-paper);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.tutor-top__title {
+  min-width: 0;
+  flex: 1;
+}
+
+.tutor-top__title h2 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.2;
+}
+
+.tutor-top__module {
+  overflow: hidden;
+  margin: 2px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.tutor-top__icon {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  place-items: center;
+  color: var(--text-primary);
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+}
+
+.tutor-top__icon svg {
+  width: 20px;
+  height: 20px;
+  fill: currentcolor;
+}
+
+.tutor-top__icon:hover,
+.tutor-top__icon:focus-visible {
+  background: var(--surface-tint);
+}
+
+.tutor-main {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 16px 14px 8px;
+}
+
+.tutor-error {
+  margin-bottom: 16px;
+  padding: 16px;
+  color: var(--state-error);
+  background: #fdecef;
+  border-radius: 16px;
+}
+
+.tutor-error p {
+  margin: 0 0 12px;
+}
+
+.tutor-messages {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tutor-message {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 100%;
+}
+
+.tutor-message--alumno {
+  justify-content: flex-end;
+}
+
+.tutor-message__avatar {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  flex: none;
+  place-items: center;
+  font-weight: 800;
+}
+
+.tutor-message__avatar .mascota {
+  width: 40px;
+  height: 40px;
+}
+
+.tutor-message--error .tutor-message__avatar {
+  width: 34px;
+  height: 34px;
+  background: #fdecef;
+  border-radius: 10px;
+}
+
+.tutor-top__mascota .mascota {
+  width: 40px;
+  height: 40px;
+}
+
+.tutor-message__bubble {
+  min-width: 0;
+  max-width: min(85%, 560px);
+  padding: 12px 16px;
+  overflow-wrap: anywhere;
+  background: #eef1ec;
+  border-radius: 18px 18px 18px 6px;
+}
+
+.tutor-message--alumno .tutor-message__bubble {
+  color: #10271c;
+  background: #c9f5dc;
+  border-radius: 18px 18px 6px 18px;
+}
+
+.tutor-message--rechazada .tutor-message__bubble {
+  background: #fff4dd;
+}
+
+.tutor-message--error .tutor-message__bubble {
+  color: var(--state-error);
+  background: #fdecef;
+}
+
+.tutor-message--error .tutor-message__avatar {
+  color: var(--state-error);
+}
+
+.tutor-message--pensando .tutor-message__bubble {
+  color: var(--text-secondary);
+  animation: tutor-pulso 1.2s ease-in-out infinite;
+}
+
+.tutor-message__bubble p {
+  margin: 0 0 8px;
+}
+
+.tutor-message__bubble p:last-of-type {
+  margin-bottom: 0;
+}
+
+.tutor-message__bubble code {
+  padding: 1px 5px;
+  font-family: "SFMono-Regular", Consolas, monospace;
+  font-size: 0.9em;
+  background: rgb(0 0 0 / 6%);
+  border-radius: 5px;
+}
+
+.tutor-message__bubble pre {
+  overflow-x: auto;
+  margin: 8px 0;
+  padding: 12px;
+  color: #e9f1e7;
+  background: #17201b;
+  border-radius: 12px;
+}
+
+.tutor-message__bubble pre code {
+  padding: 0;
+  color: inherit;
+  background: none;
+}
+
+.tutor-message__listen {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  padding: 4px 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  background: transparent;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+}
+
+.tutor-message__listen svg {
+  width: 16px;
+  height: 16px;
+  fill: currentcolor;
+}
+
+.tutor-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 20px 0 8px;
+}
+
+.tutor-chip {
+  padding: 10px 16px;
+  color: var(--text-primary);
+  background: var(--brand-paper);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+}
+
+.tutor-chip::after {
+  content: " ↗";
+}
+
+.tutor-chip:hover:not(:disabled) {
+  border-color: var(--state-success);
+}
+
+.tutor-composer {
+  flex: none;
+  padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
+  background: var(--surface-soft);
+  border-top: 1px solid var(--border-subtle);
+}
+
+.tutor-form {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 8px;
+  background: var(--brand-paper);
+  border: 1px solid var(--border-subtle);
+  border-radius: 18px;
+}
+
+.tutor-form:focus-within {
+  border-color: var(--state-success);
+}
+
+.tutor-form__input {
+  min-width: 0;
+  min-height: 44px;
+  flex: 1;
+  padding: 10px 8px;
+  color: var(--text-primary);
+  resize: none;
+  background: transparent;
+  border: 0;
+  outline: none;
+}
+
+.tutor-form__mic,
+.tutor-form__send {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  place-items: center;
+  border: 0;
+  border-radius: 14px;
+}
+
+.tutor-form__mic svg,
+.tutor-form__send svg {
+  width: 24px;
+  height: 24px;
+  fill: currentcolor;
+}
+
+.tutor-form__mic {
+  color: var(--state-error);
+  background: #fde0e4;
+}
+
+.tutor-form__mic--activo {
+  color: var(--brand-paper);
+  background: var(--brand-coral);
+  animation: tutor-pulso 1s ease-in-out infinite;
+}
+
+.tutor-form__send {
+  color: #10271c;
+  background: var(--brand-green);
+}
+
+.tutor-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 16px;
+  margin-top: 8px;
+}
+
+.tutor-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.tutor-disclaimer {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.tutor-voice-notice {
+  margin-bottom: 10px;
+  padding: 14px;
+  background: #fff4dd;
+  border-radius: 16px;
+}
+
+.tutor-voice-notice p {
+  margin: 0 0 10px;
+  font-size: 14px;
+}
+
+.tutor-voice-notice__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.tutor-voice-notice .button {
+  min-height: 44px;
+  padding: 8px 14px;
+  font-size: 15px;
+}
+
+@keyframes tutor-pulso {
+  50% {
+    opacity: 0.6;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tutor-message--pensando .tutor-message__bubble,
+  .tutor-form__mic--activo {
+    animation: none;
+  }
+}
+
+/* Botón del modo conversación (como en ChatGPT: aparece con la caja vacía). */
+.tutor-form__voz {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  flex: none;
+  place-items: center;
+  color: var(--brand-paper);
+  background: var(--brand-ink);
+  border: 0;
+  border-radius: 999px;
+}
+
+.tutor-form__voz svg {
+  width: 22px;
+  height: 22px;
+  fill: currentcolor;
+}
+
+/* Modo conversación: la mascota ocupa la ventana. */
+.tutor-call {
+  position: absolute;
+  z-index: 5;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px 16px;
+  text-align: center;
+  background: var(--surface-soft);
+}
+
+.tutor-call__module {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 15px;
+}
+
+.tutor-call__mascota {
+  padding: 0;
+  background: none;
+  border: 0;
+  border-radius: 32px;
+}
+
+.tutor-call__mascota:focus-visible {
+  outline: 3px solid var(--brand-ink);
+  outline-offset: 8px;
+}
+
+.mascota--grande {
+  width: min(44vw, 170px);
+  height: min(44vw, 170px);
+  filter: drop-shadow(0 14px 24px rgb(16 39 28 / 16%));
+}
+
+.tutor-call__state {
+  margin: 8px 0 0;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.tutor-call__text {
+  display: -webkit-box;
+  overflow: hidden;
+  max-width: 560px;
+  min-height: 3em;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 17px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+}
+
+.tutor-call__controls {
+  display: flex;
+  gap: 24px;
+  margin-top: 16px;
+}
+
+.tutor-call__button {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  place-items: center;
+  color: var(--text-primary);
+  background: var(--brand-paper);
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+}
+
+.tutor-call__button svg {
+  width: 28px;
+  height: 28px;
+  fill: currentcolor;
+}
+
+.tutor-call__button--activo {
+  color: var(--brand-paper);
+  background: var(--text-secondary);
+}
+
+.tutor-call__button--end {
+  color: var(--brand-paper);
+  background: var(--brand-coral);
+  border-color: transparent;
+}
+
+.tutor-call__hint {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+}

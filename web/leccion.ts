@@ -1,7 +1,14 @@
 type LessonTranscript = {
   texto: string;
   idioma: string;
+  fragmentos: TranscriptFragment[];
 };
+
+import {
+  formatTranscriptTimestamp,
+  getActiveTranscriptIndex,
+  type TranscriptFragment,
+} from "./transcript.js";
 
 type LessonDetails = {
   contenidoId: string;
@@ -57,7 +64,12 @@ const nextTitle = document.querySelector<HTMLSpanElement>("#lesson-next-title")!
 const navigationStatus = document.querySelector<HTMLParagraphElement>("#lesson-navigation-status")!;
 const transcriptLanguage = document.querySelector<HTMLSpanElement>("#lesson-transcript-language")!;
 const transcriptEmpty = document.querySelector<HTMLParagraphElement>("#lesson-transcript-empty")!;
+const transcriptHint = document.querySelector<HTMLParagraphElement>("#lesson-transcript-hint")!;
+const transcriptPanel = document.querySelector<HTMLDivElement>("#lesson-transcript-panel")!;
 const transcriptText = document.querySelector<HTMLDivElement>("#lesson-transcript-text")!;
+
+let transcriptFragments: TranscriptFragment[] = [];
+let activeTranscriptIndex: number | null = null;
 
 const DEMO_LESSON: LessonDetails = {
   contenidoId: "preview",
@@ -67,6 +79,7 @@ const DEMO_LESSON: LessonDetails = {
   duracionSegundos: null,
   transcripcion: {
     idioma: "es",
+    fragmentos: [],
     texto: [
       "Un prompt es la instrucción que le das a una herramienta de inteligencia artificial. Cuanto más claro sea lo que necesitas, más útil podrá ser la respuesta.",
       "Empieza por definir el objetivo. Después, añade el contexto necesario: quién utilizará el resultado, qué situación quieres resolver y qué formato te vendría mejor.",
@@ -113,17 +126,78 @@ function durationLabel(seconds: number): string {
 }
 
 function renderTranscript(transcript: LessonTranscript | null): void {
-  transcriptText.textContent = "";
-  if (!transcript || !transcript.texto.trim()) {
+  transcriptText.replaceChildren();
+  transcriptFragments = transcript?.fragmentos ?? [];
+  activeTranscriptIndex = null;
+  const hasTimedFragments = transcriptFragments.length > 0;
+  transcriptPanel.classList.toggle("lesson-transcript__panel--timed", hasTimedFragments);
+  transcriptPanel.tabIndex = hasTimedFragments ? 0 : -1;
+  transcriptHint.hidden = !hasTimedFragments;
+
+  if (!transcript || (!hasTimedFragments && !transcript.texto.trim())) {
     transcriptEmpty.hidden = false;
     transcriptLanguage.hidden = true;
+    updateActiveTranscript();
     return;
   }
 
   transcriptEmpty.hidden = true;
-  transcriptText.textContent = transcript.texto;
   transcriptLanguage.textContent = transcript.idioma.toUpperCase();
   transcriptLanguage.hidden = !transcript.idioma;
+
+  if (!hasTimedFragments) {
+    transcriptText.textContent = transcript.texto;
+    updateActiveTranscript();
+    return;
+  }
+
+  for (const [index, fragment] of transcriptFragments.entries()) {
+    const row = document.createElement("button");
+    row.type = "button";
+    row.className = "lesson-transcript__fragment";
+    row.dataset.fragmentIndex = String(index);
+    row.disabled = !video.src;
+
+    const timestamp = document.createElement("span");
+    timestamp.className = "lesson-transcript__timestamp";
+    timestamp.textContent = formatTranscriptTimestamp(fragment.tiempoInicio);
+
+    const text = document.createElement("span");
+    text.className = "lesson-transcript__fragment-copy";
+    text.textContent = fragment.texto;
+
+    row.append(timestamp, text);
+    transcriptText.append(row);
+  }
+  updateActiveTranscript();
+}
+
+function updateActiveTranscript(): void {
+  const nextActiveIndex = getActiveTranscriptIndex(transcriptFragments, video.currentTime);
+
+  if (nextActiveIndex === activeTranscriptIndex) return;
+  activeTranscriptIndex = nextActiveIndex;
+
+  const rows = transcriptText.querySelectorAll<HTMLButtonElement>(".lesson-transcript__fragment");
+  rows.forEach((row, index) => {
+    if (index === nextActiveIndex) {
+      row.setAttribute("aria-current", "time");
+    } else {
+      row.removeAttribute("aria-current");
+    }
+  });
+
+  if (nextActiveIndex === null) return;
+  const activeRow = rows[nextActiveIndex];
+  if (!activeRow) return;
+
+  const panelBounds = transcriptPanel.getBoundingClientRect();
+  const rowBounds = activeRow.getBoundingClientRect();
+  if (rowBounds.top < panelBounds.top) {
+    transcriptPanel.scrollTop -= panelBounds.top - rowBounds.top;
+  } else if (rowBounds.bottom > panelBounds.bottom) {
+    transcriptPanel.scrollTop += rowBounds.bottom - panelBounds.bottom;
+  }
 }
 
 function renderLesson(lesson: LessonDetails, lessonNumber?: number): void {
@@ -162,9 +236,26 @@ function renderLesson(lesson: LessonDetails, lessonNumber?: number): void {
   renderTranscript(lesson.transcripcion);
 }
 
+transcriptText.addEventListener("click", (event) => {
+  if (!(event.target instanceof Element)) return;
+  const row = event.target.closest<HTMLButtonElement>("[data-fragment-index]");
+  if (!row) return;
+
+  const index = Number(row.dataset.fragmentIndex);
+  const fragment = transcriptFragments[index];
+  if (!Number.isInteger(index) || !fragment) return;
+
+  video.currentTime = fragment.tiempoInicio;
+  updateActiveTranscript();
+});
+
 function showUnavailableVideo(message: string): void {
   video.removeAttribute("src");
   player.hidden = true;
+  transcriptText.querySelectorAll<HTMLButtonElement>(".lesson-transcript__fragment")
+    .forEach((row) => {
+      row.disabled = true;
+    });
   mediaStatus.textContent = message;
   mediaStatus.hidden = false;
 }
@@ -299,6 +390,19 @@ async function loadRealLesson(): Promise<void> {
 video.addEventListener("error", () => {
   showUnavailableVideo("No se pudo reproducir el vídeo. Puede que la fuente no esté disponible.");
 });
+
+for (const eventName of [
+  "loadedmetadata",
+  "durationchange",
+  "timeupdate",
+  "play",
+  "pause",
+  "seeking",
+  "seeked",
+  "ended",
+]) {
+  video.addEventListener(eventName, updateActiveTranscript);
+}
 
 if (preview) {
   renderLesson(DEMO_LESSON, 5);

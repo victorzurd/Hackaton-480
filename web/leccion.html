@@ -63,6 +63,64 @@
               </video>
             </div>
           </section>
+          <section id="lesson-video-quiz" class="lesson-video-quiz" aria-label="Cuestionario del vídeo" hidden>
+            <p id="video-quiz-status" class="video-quiz-status" role="status" aria-live="polite" hidden></p>
+            <button
+              id="video-quiz-toggle"
+              class="video-quiz-toggle"
+              type="button"
+              aria-expanded="true"
+              aria-controls="video-quiz-panel"
+            >
+              <span class="video-quiz-toggle__copy">
+                <span class="video-quiz-toggle__title">Preguntas del vídeo</span>
+                <span id="video-quiz-summary" class="video-quiz-toggle__summary"></span>
+              </span>
+              <span id="video-quiz-toggle-icon" class="video-quiz-toggle__icon" aria-hidden="true">−</span>
+            </button>
+            <p id="video-quiz-pending-notice" class="video-quiz-pending-notice" role="status" aria-live="assertive" hidden>
+              <span id="video-quiz-pending-copy"></span>
+              <button id="video-quiz-open-pending" class="button button--primary" type="button">
+                Abrir pregunta
+              </button>
+            </p>
+            <div id="video-quiz-panel" class="video-quiz-panel">
+              <p class="video-quiz-legend" aria-label="Estados de las preguntas">
+                <span><span aria-hidden="true">○</span> Pendiente</span>
+                <span><span aria-hidden="true">↻</span> Saltada</span>
+                <span><span aria-hidden="true">✓</span> Correcta</span>
+                <span><span aria-hidden="true">×</span> Incorrecta</span>
+              </p>
+              <div id="video-quiz-timeline" class="video-quiz-timeline" aria-label="Marcadores temporales" hidden>
+                <svg id="video-quiz-svg" class="video-quiz-timeline__lines"></svg>
+              </div>
+              <ol id="video-quiz-list" class="video-quiz-list" aria-label="Preguntas del vídeo" hidden></ol>
+              <section id="video-quiz-out-of-range" class="video-quiz-out-of-range" aria-labelledby="video-quiz-out-of-range-title" hidden>
+                <h2 id="video-quiz-out-of-range-title">Preguntas fuera de la duración del vídeo</h2>
+                <ol id="video-quiz-out-of-range-list" class="video-quiz-list"></ol>
+              </section>
+              <section id="video-quiz-card" class="video-quiz-card" role="region" aria-labelledby="video-quiz-card-heading" tabindex="-1" hidden>
+                <header class="video-quiz-card__header">
+                  <h2 id="video-quiz-card-heading">
+                    <span id="video-quiz-card-number"></span>
+                    <span class="sr-only">:</span>
+                    <span id="video-quiz-card-question"></span>
+                  </h2>
+                  <button id="video-quiz-close" class="button button--secondary video-quiz-card__close" type="button">
+                    Cerrar
+                  </button>
+                </header>
+                <p id="video-quiz-card-timestamp" class="video-quiz-card__timestamp"></p>
+                <div id="video-quiz-card-status"></div>
+                <p id="video-quiz-card-error" class="video-quiz-card__error" role="alert" hidden></p>
+                <div id="video-quiz-card-form"></div>
+                <div id="video-quiz-card-feedback" aria-live="polite"></div>
+                <button id="video-quiz-skip" class="button button--secondary video-quiz-card__skip" type="button">
+                  Saltar pregunta
+                </button>
+              </section>
+            </div>
+          </section>
           <nav id="lesson-navigation" class="lesson-navigation" aria-label="Navegar entre lecciones" hidden>
             <a id="lesson-previous" class="button button--secondary" hidden>
               <span aria-hidden="true">←</span>

@@ -9,6 +9,7 @@ import {
   getActiveTranscriptIndex,
   type TranscriptFragment,
 } from "./transcript.js";
+import { initializeVideoQuiz } from "./video-quiz.js";
 
 type LessonDetails = {
   contenidoId: string;
@@ -371,6 +372,9 @@ async function loadRealLesson(): Promise<void> {
   }
 
   renderLesson(result.leccion);
+  if (video.hasAttribute("src")) {
+    initializeVideoQuiz({ video, courseId, contentId, token });
+  }
   try {
     await loadNavigation(token, result.leccion);
   } catch (error) {

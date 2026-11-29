@@ -4,10 +4,12 @@ import helmet from "helmet";
 import { randomBytes } from "node:crypto";
 import { resolve } from "node:path";
 import { pool } from "./db/pool";
+import { apiErrorHandler } from "./http/api-error-handler";
 import { createAuthRouter } from "./routes/auth";
 import { createCoursesRouter } from "./routes/courses";
 import { createReelsRouter } from "./routes/reels";
 import { createTutorRouter } from "./routes/tutor";
+import { createVideoQuizzesRouter } from "./routes/video-quizzes";
 import { createVozRouter } from "./routes/voz";
 import { hashPassword } from "./security/password";
 
@@ -97,6 +99,10 @@ async function start(): Promise<void> {
     "/api/auth",
     createAuthRouter({ db: pool, jwtSecret, dummyPasswordHash }),
   );
+  app.use(
+    "/api/courses/:courseId/lessons/:contentId/video-quizzes",
+    createVideoQuizzesRouter({ db: pool, jwtSecret }),
+  );
   app.use("/api/courses", createCoursesRouter({ db: pool, jwtSecret }));
   app.use("/api/reels", createReelsRouter({ db: pool, jwtSecret }));
   app.use("/api/tutor/voz", createVozRouter({ db: pool, jwtSecret }));
@@ -105,10 +111,7 @@ async function start(): Promise<void> {
   app.use((request: Request, response: Response) => {
     response.status(404).json({ error: "No se encontró el recurso solicitado." });
   });
-  app.use((error: unknown, _request: Request, response: Response, _next: NextFunction) => {
-    console.error("Error no controlado:", error);
-    response.status(500).json({ error: "Ha ocurrido un error interno." });
-  });
+  app.use(apiErrorHandler);
 
   const server = app.listen(port, () => {
     console.log(`API de 480 Academy escuchando en el puerto ${port}.`);

@@ -99,7 +99,7 @@ CREATE TABLE contenidos (
     fecha_creacion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
 
     UNIQUE (modulo_id, orden),
-    UNIQUE (id, modulo_id)
+    CONSTRAINT uq_contenidos_id_modulo UNIQUE (id, modulo_id)
 );
 
 -- =========================================================
@@ -140,7 +140,8 @@ CREATE TABLE evaluaciones (
     contenido_id BIGINT REFERENCES contenidos(id) ON DELETE CASCADE,
 
     tipo VARCHAR(20) NOT NULL
-        CHECK (tipo IN ('inicial', 'intermedia', 'final')),
+        CONSTRAINT ck_evaluaciones_tipo
+        CHECK (tipo IN ('inicial', 'intermedia', 'final', 'cuestionario_video')),
 
     titulo VARCHAR(200) NOT NULL,
     descripcion TEXT,
@@ -150,7 +151,7 @@ CREATE TABLE evaluaciones (
         (tipo = 'inicial' AND contenido_id IS NULL AND
             ((curso_id IS NOT NULL AND modulo_id IS NULL) OR (curso_id IS NULL AND modulo_id IS NOT NULL)))
         OR
-        (tipo IN ('intermedia', 'final') AND curso_id IS NULL AND modulo_id IS NOT NULL AND contenido_id IS NOT NULL)
+        (tipo IN ('intermedia', 'final', 'cuestionario_video') AND curso_id IS NULL AND modulo_id IS NOT NULL AND contenido_id IS NOT NULL)
     )
 );
 
@@ -173,6 +174,11 @@ CREATE UNIQUE INDEX uq_evaluacion_final
 ON evaluaciones(contenido_id)
 WHERE tipo = 'final';
 
+-- Un único cuestionario sincronizado por contenido.
+CREATE UNIQUE INDEX uq_evaluacion_cuestionario_video
+ON evaluaciones(contenido_id)
+WHERE tipo = 'cuestionario_video';
+
 -- =========================================================
 -- 7. PREGUNTAS
 -- =========================================================
@@ -189,6 +195,7 @@ CREATE TABLE preguntas (
         CHECK (tipo IN ('escrita', 'visual', 'oral')),
 
     tipo_interaccion VARCHAR(30)
+        CONSTRAINT ck_preguntas_tipo_interaccion
         CHECK (
             tipo_interaccion IS NULL OR
             tipo_interaccion IN (
@@ -198,7 +205,9 @@ CREATE TABLE preguntas (
                 'drag_drop',
                 'asociacion',
                 'flechas',
-                'respuesta_oral'
+                'respuesta_oral',
+                'ordenar',
+                'completar_espacios'
             )
         ),
 
@@ -212,6 +221,9 @@ CREATE TABLE preguntas (
     concepto VARCHAR(200),
 
     tiempo_video INTEGER CHECK (tiempo_video >= 0),
+    tiempo_aparicion INTEGER
+        CONSTRAINT ck_preguntas_tiempo_aparicion
+        CHECK (tiempo_aparicion IS NULL OR tiempo_aparicion >= 0),
 
     dificultad SMALLINT CHECK (dificultad BETWEEN 1 AND 5),
 
@@ -371,7 +383,7 @@ CREATE TABLE itinerarios (
 
     UNIQUE (alumno_id, modulo_id),
     CONSTRAINT ck_itinerarios_orden_personalizado CHECK (orden_personalizado > 0),
-    UNIQUE (id, modulo_id)
+    CONSTRAINT uq_itinerarios_id_modulo UNIQUE (id, modulo_id)
 );
 
 CREATE TABLE itinerario_contenidos (

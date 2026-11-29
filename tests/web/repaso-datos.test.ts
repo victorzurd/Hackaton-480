@@ -14,6 +14,7 @@ import {
   urlRepaso,
   type Reel,
 } from "../../web/repaso-datos";
+import { claveConcepto, reelDeConcepto } from "../../web/reels-resultado";
 
 function reel(id: string, revisada: boolean): Reel {
   return {
@@ -101,5 +102,27 @@ describe("reproducción del clip", () => {
     assert.equal(ajustarAlClip(50, clip), 100);
     assert.equal(ajustarAlClip(120, clip), 120);
     assert.equal(ajustarAlClip(900, clip), 160);
+  });
+});
+
+describe("clips en el resultado de un test", () => {
+  const conClip = (id: string, concepto: string, leccion: string): Reel => ({
+    ...reel(id, false),
+    concepto,
+    leccion: { id: leccion, titulo: "Lección", modulo: null, orden: 1 },
+    clip: { url: "v.mp4", inicio: 10, fin: 40, duracion: 30, inicioTexto: "00:10", urlFragmento: "v.mp4#t=10,40" },
+  });
+
+  test("claveConcepto ignora mayúsculas y espacios de más", () => {
+    assert.equal(claveConcepto("  If  y ELIF "), "if y elif");
+    assert.equal(claveConcepto(null), "");
+  });
+
+  test("reelDeConcepto prefiere el reel de la lección del test", () => {
+    const reels = [conClip("1", "range", "2"), conClip("2", "range", "3"), { ...reel("3", false), concepto: "sin clip" }];
+    assert.equal(reelDeConcepto(reels, "Range", "3")?.id, "2");
+    assert.equal(reelDeConcepto(reels, "range")?.id, "1");
+    assert.equal(reelDeConcepto(reels, "sin clip"), undefined);
+    assert.equal(reelDeConcepto(reels, "otro"), undefined);
   });
 });

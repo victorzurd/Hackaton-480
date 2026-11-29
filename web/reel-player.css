@@ -78,3 +78,49 @@
 @media (prefers-reduced-motion: reduce) {
   .reel-player__fill { transition: none; }
 }
+
+/* Clips en el resultado de un test o del examen final (reels-resultado.ts). */
+.reel-result { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 12px; }
+.reel-result__button {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 16px 0 6px;
+  border: 0;
+  border-radius: 999px;
+  color: white;
+  background: var(--brand-ink);
+  font-size: 14px;
+  font-weight: 700;
+}
+.reel-result__button:hover { background: #292d2a; }
+.reel-result__icon {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+  border-radius: 50%;
+  color: #10271c;
+  background: var(--brand-green);
+  font-size: 12px;
+}
+.reel-result__done { color: #17623b; font-size: 13px; font-weight: 700; }
+.reel-result__library {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 14px;
+  color: #135e57;
+  font-size: 15px;
+  font-weight: 700;
+  text-underline-offset: 3px;
+}
+.reel-result__library span { color: #00a9a0; font-size: 17px; text-decoration: none; }
+.reel-result__button:focus-visible,
+.reel-result__library:focus-visible { outline: 3px solid var(--brand-cyan); outline-offset: 2px; }
+
+@media (max-width: 560px) {
+  .reel-result__button { width: 100%; justify-content: center; }
+}

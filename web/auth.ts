@@ -1,5 +1,6 @@
 import { cambiarEstado, crearMascota, type EstadoMascota } from "./mascota.js";
 import { Locutor, dividirEnFrases } from "./voz-local.js";
+import { anadirClipsAlResultado } from "./reels-resultado.js";
 
 type AuthResponse = {
   usuario: {
@@ -1118,28 +1119,13 @@ async function submitFinalAssessment(): Promise<void> {
       feedbackList.append(card);
     }
     if (!passed && missed.length && accessToken && activeAssessmentCourse) {
-      try {
-        const reelResponse = await fetch("/api/reels?curso=" + encodeURIComponent(activeAssessmentCourse.id), {
-          headers: { Authorization: "Bearer " + accessToken },
-        });
-        const payload = await reelResponse.json().catch(() => ({})) as { reels?: Array<{
-          concepto?: string; clip?: { urlFragmento?: string; inicio?: number }; leccion?: { id?: string };
-        }> };
-        const reels = payload.reels ?? [];
-        for (const card of feedbackList.querySelectorAll<HTMLElement>(".assessment-review__item")) {
-          const concept = card.querySelector("h4")?.textContent?.trim();
-          const reel = reels.find((item) => item.concepto?.trim() === concept);
-          if (!reel?.clip?.urlFragmento) continue;
-          const link = document.createElement("a");
-          link.className = "assessment-review__clip";
-          link.href = reel.clip.urlFragmento;
-          link.target = "_blank";
-          link.rel = "noopener noreferrer";
-          const seconds = Math.max(0, Math.floor(reel.clip.inicio ?? 0));
-          link.textContent = "Ver fragmento de repaso · " + Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
-          card.append(link);
-        }
-      } catch { /* El resultado del examen se mantiene aunque la biblioteca tarde en cargar. */ }
+      // Cada concepto fallado lleva su clip; se abre en la ventana de la biblioteca de repaso.
+      await anadirClipsAlResultado({
+        tarjetas: feedbackList,
+        cursoId: activeAssessmentCourse.id,
+        token: accessToken,
+        enlaceEn: feedbackWrap,
+      });
     }
     assessmentMasteredWrap.hidden = true;
     assessmentViewItinerary.textContent = "Volver al itinerario";

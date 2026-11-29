@@ -20,10 +20,10 @@ flowchart LR
 | Selector sin IA (búsqueda en subtítulos) | Hecho |
 | Servicio que guarda el reel | Hecho |
 | API de la biblioteca | Hecho, ver [auth-api.md](../auth-api.md#reels-de-repaso) |
-| Llamada desde los tests de lección | En la rama de los tests entre vídeos (`feat-test-intermedios`), al enviar el test |
+| Llamada desde los tests de vídeo y el examen final | Hecho, al corregir (`src/routes/courses.ts` y `src/routes/examen-final.ts`) |
 | Selector con Gemini | Pendiente de la integración de IA |
 | Pantalla de la biblioteca de repaso | Hecha, ver [Pantalla de repaso](#pantalla-de-repaso) |
-| Clip dentro del resultado del test | Pendiente: usar `abrirClip` cuando los tests estén en `main` |
+| Clip dentro del resultado del test y del examen final | Hecho (`web/reels-resultado.ts`) |
 
 ## Cómo llamarlo
 
@@ -64,7 +64,9 @@ Si el alumno vuelve a fallar la misma pregunta, no se crea otro reel: suma `vece
 | `web/reel-player.ts`, `web/reel-player.css` | Ventana del clip, reutilizable desde otras pantallas |
 | `web/repaso-datos.ts` | Cálculos sin DOM (filtros, tiempos, enlaces). Tests en `tests/web/repaso-datos.test.ts` |
 
-Para enseñar un clip desde otra pantalla, por ejemplo el resultado de un test:
+En el resultado del test de un vídeo y del examen final, cada concepto fallado lleva un botón «Ver el clip» que abre la misma ventana, y debajo hay un enlace a la biblioteca. Lo hace `anadirClipsAlResultado` de `web/reels-resultado.ts`: busca el reel de cada tarjeta `.assessment-review__item` por su concepto (el `h4`).
+
+Para enseñar un clip desde otra pantalla:
 
 ```ts
 import { abrirClip } from "./reel-player.js"; // y enlazar /reel-player.css en el HTML
@@ -102,6 +104,8 @@ Sirven cuando el vídeo y las preguntas están en idiomas distintos, como en la 
 ```
 
 Las escribe a mano quien prepara el curso, igual que el concepto y la explicación. Con vídeos en español suele bastar el propio concepto.
+
+Las actividades de los tests por vídeo de la demo las reescribe la migración `005`, que sustituye su configuración entera. Por eso sus palabras clave están en `DataBase/migrations/007_palabras_clave_actividades.sql`, que se ejecuta después y solo añade `palabras_clave`. **Si cambias una actividad en la 005, revisa su lista en la 007**: sin palabras clave, el reel se guarda sin clip.
 
 ## Qué datos usa
 

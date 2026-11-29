@@ -4,9 +4,11 @@
  * - POST /api/tutor/sesiones                 Abre una sesión en un módulo del curso.
  * - GET  /api/tutor/sesiones/:id/mensajes    Historial de la sesión.
  * - POST /api/tutor/sesiones/:id/mensajes    Envía una pregunta (y la pantalla en la que está) y devuelve la respuesta.
+ *   Con `streaming: true` responde en NDJSON según escribe Gemini: una línea `{ trozo }` por
+ *   frase (ya filtrada) y al final `{ fin: true, pregunta, respuesta, rechazada? }` o `{ error }`.
  * - POST /api/tutor/sesiones/:id/cerrar      Cierra la sesión.
  *
- * El texto ya llega transcrito si el alumno habla (la voz se procesa en el navegador).
+ * El texto ya llega transcrito si el alumno habla (ver src/routes/voz.ts).
  * Se guarda filtrado: en la BD nunca queda un email, teléfono o DNI escrito al tutor.
  */
 import { Router, type Request, type Response } from "express";
@@ -166,7 +168,12 @@ export function createTutorRouter({ db, jwtSecret, opcionesIA = {} }: TutorDepen
 
   router.post("/sesiones/:id/mensajes", async (request: Request, response: Response) => {
     const sesionId = request.params.id;
-    const { texto, modo, pantalla } = (request.body ?? {}) as { texto?: unknown; modo?: unknown; pantalla?: unknown };
+    const { texto, modo, pantalla, streaming } = (request.body ?? {}) as {
+      texto?: unknown;
+      modo?: unknown;
+      pantalla?: unknown;
+      streaming?: unknown;
+    };
     if (!idValido(sesionId)) {
       response.status(400).json({ error: "La sesión indicada no es válida." });
       return;
@@ -230,6 +237,25 @@ export function createTutorRouter({ db, jwtSecret, opcionesIA = {} }: TutorDepen
         texto: fila.mensaje,
       }));
 
+      // En streaming, la cabecera sale con la primera frase; los errores posteriores van como línea.
+      const enviarLinea = (datos: object) => {
+        if (!response.headersSent) {
+          response.status(200);
+          response.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+          response.setHeader("Cache-Control", "no-store");
+          response.flushHeaders();
+        }
+        response.write(`${JSON.stringify(datos)}\n`);
+      };
+      const terminar = (codigo: number, datos: object) => {
+        if (streaming !== true) response.status(codigo).json(datos);
+        else if (!response.headersSent && codigo !== 200) response.status(codigo).json(datos);
+        else {
+          enviarLinea(codigo === 200 ? { fin: true, ...datos } : datos);
+          response.end();
+        }
+      };
+
       const resultado = await responderTutor(
         db,
         {
@@ -244,14 +270,15 @@ export function createTutorRouter({ db, jwtSecret, opcionesIA = {} }: TutorDepen
           pantalla: leerPantalla(pantalla),
         },
         opcionesIA,
+        streaming === true ? (frase) => enviarLinea({ trozo: frase }) : undefined,
       );
       if (!resultado.ok) {
-        response.status(503).json({ error: "El tutor no está disponible ahora mismo. Inténtalo de nuevo en unos segundos." });
+        terminar(503, { error: "El tutor no está disponible ahora mismo. Inténtalo de nuevo en unos segundos." });
         return;
       }
       // Una pregunta rechazada no se guarda: así no vuelve a Gemini con el historial.
       if (resultado.rechazo) {
-        response.json({ pregunta: pregunta.texto, respuesta: resultado.respuesta, rechazada: true });
+        terminar(200, { pregunta: pregunta.texto, respuesta: resultado.respuesta, rechazada: true });
         return;
       }
 
@@ -261,10 +288,14 @@ export function createTutorRouter({ db, jwtSecret, opcionesIA = {} }: TutorDepen
          VALUES ($1, 'alumno', $2, clock_timestamp()), ($1, 'asistente', $3, clock_timestamp())`,
         [sesionId, pregunta.texto, resultado.respuesta],
       );
-      response.json({ pregunta: pregunta.texto, respuesta: resultado.respuesta });
+      terminar(200, { pregunta: pregunta.texto, respuesta: resultado.respuesta });
     } catch (error) {
       console.error("Tutor IA: no se pudo responder.", codigoError(error));
-      response.status(500).json({ error: "No se pudo enviar tu pregunta." });
+      if (!response.headersSent) response.status(500).json({ error: "No se pudo enviar tu pregunta." });
+      else {
+        response.write(`${JSON.stringify({ error: "No se pudo enviar tu pregunta." })}\n`);
+        response.end();
+      }
     }
   });
 

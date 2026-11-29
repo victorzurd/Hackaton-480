@@ -7,7 +7,7 @@
  *
  * Fallback: {ok:false}
  */
-import { consultarIA, type MensajeGemini, type MotivoErrorIA } from "../gemini";
+import { consultarIA, consultarIAEnStreaming, type MensajeGemini, type MotivoErrorIA } from "../gemini";
 import type { OpcionesCliente } from "../gemini/cliente";
 import type { DatosAlumno } from "../proteccion";
 import { obtenerContexto, type BaseDatos, type Pantalla } from "../rag";
@@ -66,12 +66,15 @@ export async function responderTutor(
   db: BaseDatos,
   consulta: ConsultaTutor,
   opciones: OpcionesCliente = {},
+  // Si se indica, la respuesta se entrega frase a frase (ya filtrada) según llega.
+  alFrase?: (texto: string) => void,
 ): Promise<ResultadoTutor> {
   const modo: ModoTutor = consulta.modo === "voz" ? "voz" : "texto";
 
   // 0. ¿Permitido? Si no, respuesta fija: ni RAG ni Gemini.
   const permitido = comprobarPermitido(consulta.pregunta);
   if (!permitido.permitido) {
+    alFrase?.(permitido.respuesta);
     return { ok: true, respuesta: permitido.respuesta, rechazo: permitido.motivo };
   }
 
@@ -92,17 +95,17 @@ export async function responderTutor(
 
   // 2. Gemini, a través de la pasarela.
   const historial = (consulta.historial ?? []).slice(-MAX_HISTORIAL);
-  const resultado = await consultarIA(
-    {
-      instrucciones: instruccionesTutor(modo),
-      mensajes: [...historial, { rol: "usuario", texto: consulta.pregunta }],
-      contexto: contexto.contexto,
-      alumno: consulta.alumno,
-      temperatura: 0.4,
-      maxTokensSalida: modo === "voz" ? 300 : 800,
-    },
-    opciones,
-  );
+  const consultaIA = {
+    instrucciones: instruccionesTutor(modo),
+    mensajes: [...historial, { rol: "usuario" as const, texto: consulta.pregunta }],
+    contexto: contexto.contexto,
+    alumno: consulta.alumno,
+    temperatura: 0.4,
+    maxTokensSalida: modo === "voz" ? 300 : 800,
+  };
+  const resultado = alFrase
+    ? await consultarIAEnStreaming(consultaIA, opciones, alFrase)
+    : await consultarIA(consultaIA, opciones);
   if (!resultado.ok) return resultado;
   return { ok: true, respuesta: resultado.texto };
 }

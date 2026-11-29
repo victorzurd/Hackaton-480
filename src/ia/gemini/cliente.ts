@@ -52,46 +52,69 @@ function claveValida(clave: string | undefined): clave is string {
   return !CLAVES_DE_EJEMPLO.some((patron) => patron.test(limpia));
 }
 
-export async function llamarGemini(
-  peticion: PeticionGemini,
-  opciones: OpcionesCliente = {},
-  
-): Promise<ResultadoGemini> {
+// Cuerpo de la petición a Gemini (igual con y sin streaming).
+function cuerpoPeticion(peticion: PeticionGemini): string {
+  return JSON.stringify({
+    systemInstruction: { parts: [{ text: peticion.instrucciones }] },
+    contents: peticion.mensajes.map((mensaje) => ({
+      role: mensaje.rol === "usuario" ? "user" : "model",
+      parts: [{ text: mensaje.texto }],
+    })),
+    generationConfig: {
+      temperature: peticion.temperatura ?? 0.3,
+      maxOutputTokens: peticion.maxTokensSalida ?? 1024,
+      ...(peticion.esquemaJson && {
+        responseMimeType: "application/json",
+        responseJsonSchema: peticion.esquemaJson,
+      }),
+    },
+  });
+}
+
+function motivoDeExcepcion(error: unknown): MotivoErrorGemini {
+  const nombre = (error as { name?: string } | null)?.name;
+  return nombre === "TimeoutError" || nombre === "AbortError" ? "tiempo_agotado" : "error_red";
+}
+
+function bloqueada(cuerpo: RespuestaApi): boolean {
+  return Boolean(cuerpo.promptFeedback?.blockReason) || cuerpo.candidates?.[0]?.finishReason === "SAFETY";
+}
+
+function textoDe(cuerpo: RespuestaApi): string {
+  return cuerpo.candidates?.[0]?.content?.parts?.map((parte) => parte.text ?? "").join("") ?? "";
+}
+
+type Preparada = { ok: true; url: string; init: RequestInit; peticionHttp: typeof fetch } | { ok: false; motivo: "sin_clave" };
+
+function preparar(peticion: PeticionGemini, opciones: OpcionesCliente, metodo: string): Preparada {
   const clave = (opciones.clave ?? process.env.GEMINI_API_KEY)?.trim();
   if (!claveValida(clave)) return { ok: false, motivo: "sin_clave" };
-
   const modelo = opciones.modelo ?? (process.env.GEMINI_MODEL?.trim() || MODELO_POR_DEFECTO);
-  const peticionHttp = opciones.fetch ?? fetch;
-
-  let respuesta: Response;
-  
-  try {
-    respuesta = await peticionHttp(`${URL_BASE}/${encodeURIComponent(modelo)}:generateContent`, {
+  return {
+    ok: true,
+    url: `${URL_BASE}/${encodeURIComponent(modelo)}:${metodo}`,
+    peticionHttp: opciones.fetch ?? fetch,
+    init: {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-goog-api-key": clave },
       signal: AbortSignal.timeout(opciones.tiempoMaximoMs ?? TIEMPO_MAXIMO_MS),
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: peticion.instrucciones }] },
-        contents: peticion.mensajes.map((mensaje) => ({
-          role: mensaje.rol === "usuario" ? "user" : "model",
-          parts: [{ text: mensaje.texto }],
-        })),
-        generationConfig: {
-          temperature: peticion.temperatura ?? 0.3,
-          maxOutputTokens: peticion.maxTokensSalida ?? 1024,
-          ...(peticion.esquemaJson && {
-            responseMimeType: "application/json",
-            responseJsonSchema: peticion.esquemaJson,
-          }),
-        },
-      }),
-    });
+      body: cuerpoPeticion(peticion),
+    },
+  };
+}
+
+export async function llamarGemini(
+  peticion: PeticionGemini,
+  opciones: OpcionesCliente = {},
+): Promise<ResultadoGemini> {
+  const preparada = preparar(peticion, opciones, "generateContent");
+  if (!preparada.ok) return preparada;
+
+  let respuesta: Response;
+  try {
+    respuesta = await preparada.peticionHttp(preparada.url, preparada.init);
   } catch (error) {
-    const nombre = (error as { name?: string } | null)?.name;
-    if (nombre === "TimeoutError" || nombre === "AbortError") {
-      return { ok: false, motivo: "tiempo_agotado" };
-    }
-    return { ok: false, motivo: "error_red" };
+    return { ok: false, motivo: motivoDeExcepcion(error) };
   }
 
   if (!respuesta.ok) return { ok: false, motivo: "error_gemini", estado: respuesta.status };
@@ -103,13 +126,71 @@ export async function llamarGemini(
     return { ok: false, motivo: "error_gemini", estado: respuesta.status };
   }
 
-  const candidato = cuerpo.candidates?.[0];
-  if (cuerpo.promptFeedback?.blockReason || candidato?.finishReason === "SAFETY") {
-    return { ok: false, motivo: "respuesta_bloqueada" };
-  }
+  if (bloqueada(cuerpo)) return { ok: false, motivo: "respuesta_bloqueada" };
 
-  const texto = candidato?.content?.parts?.map((parte) => parte.text ?? "").join("").trim() ?? "";
+  const texto = textoDe(cuerpo).trim();
   if (!texto) return { ok: false, motivo: "respuesta_vacia" };
 
+  return { ok: true, texto };
+}
+
+/**
+ * Igual que llamarGemini, pero Gemini envía la respuesta por partes (SSE) y `alTrozo`
+ * recibe cada parte en cuanto llega. Al final devuelve el texto completo.
+ * No filtra nada: usar solo a través de consultarIAEnStreaming (./index.ts).
+ */
+export async function llamarGeminiEnStreaming(
+  peticion: PeticionGemini,
+  opciones: OpcionesCliente,
+  alTrozo: (texto: string) => void,
+): Promise<ResultadoGemini> {
+  const preparada = preparar(peticion, opciones, "streamGenerateContent?alt=sse");
+  if (!preparada.ok) return preparada;
+
+  let respuesta: Response;
+  try {
+    respuesta = await preparada.peticionHttp(preparada.url, preparada.init);
+  } catch (error) {
+    return { ok: false, motivo: motivoDeExcepcion(error) };
+  }
+  if (!respuesta.ok || !respuesta.body) return { ok: false, motivo: "error_gemini", estado: respuesta.status };
+
+  // Cada evento SSE es una línea «data: {json}»; los eventos van separados por una línea en blanco.
+  let texto = "";
+  let pendiente = "";
+  const decodificador = new TextDecoder();
+  const procesar = (linea: string): boolean => {
+    if (!linea.startsWith("data:")) return true;
+    let cuerpo: RespuestaApi;
+    try {
+      cuerpo = JSON.parse(linea.slice(5)) as RespuestaApi;
+    } catch {
+      return true; // línea rota: se ignora
+    }
+    if (bloqueada(cuerpo)) return false;
+    const trozo = textoDe(cuerpo);
+    if (trozo) {
+      texto += trozo;
+      alTrozo(trozo);
+    }
+    return true;
+  };
+
+  try {
+    for await (const datos of respuesta.body as unknown as AsyncIterable<Uint8Array>) {
+      pendiente += decodificador.decode(datos, { stream: true });
+      const lineas = pendiente.split(/\r?\n/);
+      pendiente = lineas.pop() ?? "";
+      for (const linea of lineas) {
+        if (!procesar(linea)) return { ok: false, motivo: "respuesta_bloqueada" };
+      }
+    }
+    if (!procesar(pendiente + decodificador.decode())) return { ok: false, motivo: "respuesta_bloqueada" };
+  } catch (error) {
+    return { ok: false, motivo: motivoDeExcepcion(error) };
+  }
+
+  texto = texto.trim();
+  if (!texto) return { ok: false, motivo: "respuesta_vacia" };
   return { ok: true, texto };
 }

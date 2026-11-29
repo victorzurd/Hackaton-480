@@ -70,7 +70,7 @@ app.use((request: Request, response: Response, next: NextFunction) => {
 app.use((request: Request, response: Response, next: NextFunction) => {
   if (
     request.method === "GET" &&
-    request.path === "/leccion.html" &&
+    (request.path === "/leccion.html" || request.path === "/repaso.html") &&
     request.query.preview === "1" &&
     process.env.NODE_ENV !== "development"
   ) {

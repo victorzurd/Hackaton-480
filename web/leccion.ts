@@ -68,6 +68,8 @@ const transcriptEmpty = document.querySelector<HTMLParagraphElement>("#lesson-tr
 const transcriptHint = document.querySelector<HTMLParagraphElement>("#lesson-transcript-hint")!;
 const transcriptPanel = document.querySelector<HTMLDivElement>("#lesson-transcript-panel")!;
 const transcriptText = document.querySelector<HTMLDivElement>("#lesson-transcript-text")!;
+const videoTestEntry = document.querySelector<HTMLElement>("#video-test-entry")!;
+const videoTestLink = document.querySelector<HTMLAnchorElement>("#video-test-link")!;
 
 let transcriptFragments: TranscriptFragment[] = [];
 let activeTranscriptIndex: number | null = null;
@@ -216,6 +218,15 @@ function renderLesson(lesson: LessonDetails, lessonNumber?: number): void {
     duration.hidden = true;
   }
   back.href = courseId ? itineraryUrl(courseId) : "/cursos.html";
+  videoTestEntry.hidden = !lesson.videoUrl;
+  if (courseId && lesson.contenidoId !== "preview") {
+    const testUrl = new URL("/test.html", window.location.origin);
+    testUrl.searchParams.set("curso", courseId);
+    testUrl.searchParams.set("contenido", lesson.contenidoId);
+    videoTestLink.href = `${testUrl.pathname}${testUrl.search}`;
+  } else {
+    videoTestLink.href = "/test.html?preview=1";
+  }
 
   if (lesson.videoUrl) {
     try {
@@ -406,6 +417,28 @@ for (const eventName of [
   "ended",
 ]) {
   video.addEventListener(eventName, updateActiveTranscript);
+}
+
+// Poner el vídeo en un punto: lo pide el Tutor IA (enlace «minuto 37:00») o la URL (?t=2220).
+function goToSecond(seconds: number, play: boolean): void {
+  if (player.hidden || !Number.isFinite(seconds) || seconds < 0) return;
+  const seek = () => {
+    video.currentTime = Number.isFinite(video.duration) ? Math.min(seconds, video.duration) : seconds;
+    updateActiveTranscript();
+    if (play) void video.play().catch(() => undefined); // el navegador puede pedir un clic antes
+    player.scrollIntoView({ behavior: "smooth", block: "center" });
+  };
+  if (video.readyState >= HTMLMediaElement.HAVE_METADATA) seek();
+  else video.addEventListener("loadedmetadata", seek, { once: true });
+}
+
+document.addEventListener("tutor:ir-al-minuto", (event) => {
+  goToSecond(Number((event as CustomEvent<{ segundos?: number }>).detail?.segundos), true);
+});
+
+const startAt = Number(params.get("t"));
+if (params.has("t") && Number.isFinite(startAt)) {
+  video.addEventListener("loadedmetadata", () => goToSecond(startAt, true), { once: true });
 }
 
 if (preview) {

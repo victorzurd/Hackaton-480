@@ -10,6 +10,7 @@
  * si no está, la del navegador. El nombre del alumno solo se usa aquí, en pantalla:
  * nunca se envía a la IA.
  */
+import { buscarCitas, elegirVideo, minutosParaLeer, type VideoCurso } from "./citas-video.js";
 import { cambiarEstado, crearMascota, type EstadoMascota } from "./mascota.js";
 import { Locutor, dividirEnFrases, grabarFrase, type Grabacion } from "./voz-local.js";
 
@@ -105,6 +106,8 @@ let token: string | null = null;
 let sesionId: string | null = null;
 let nombre = ""; // nombre de pila del alumno, solo para la pantalla
 let modulo = "";
+let cursoSesion: string | null = null; // curso de la sesión (aunque la página no lo diga)
+let videos: VideoCurso[] = []; // vídeos del curso, para los enlaces «minuto 37:00»
 let enviando = false;
 // Modo conversación
 let enLlamada = false;
@@ -165,7 +168,27 @@ function actualizarBotones(): void {
 }
 
 // Texto seguro con formato mínimo: bloques ```código```, `código` y saltos de línea.
-function pintarTexto(contenedor: HTMLElement, texto: string): void {
+// Añade texto convirtiendo «minuto 37:00» en un botón que pone el vídeo en ese punto.
+function anadirConCitas(destino: HTMLElement, texto: string): void {
+  let posicion = 0;
+  for (const cita of buscarCitas(texto)) {
+    const video = elegirVideo(videos, cita.video);
+    if (!video) continue;
+    destino.append(texto.slice(posicion, cita.inicio));
+    const enlace = document.createElement("button");
+    enlace.type = "button";
+    enlace.className = "tutor-cita";
+    enlace.dataset.contenido = video.contenidoId;
+    enlace.dataset.segundos = String(cita.segundos);
+    enlace.title = `Ver «${video.titulo}» en ese punto`;
+    enlace.textContent = cita.texto;
+    destino.append(enlace);
+    posicion = cita.inicio + cita.texto.length;
+  }
+  destino.append(texto.slice(posicion));
+}
+
+function pintarTexto(contenedor: HTMLElement, texto: string, conCitas = false): void {
   const partes = texto.split(/```(?:[\w-]+)?\n?([\s\S]*?)```/g);
   partes.forEach((parte, indice) => {
     if (indice % 2 === 1) {
@@ -187,7 +210,9 @@ function pintarTexto(contenedor: HTMLElement, texto: string): void {
         } else {
           trozo.split("\n").forEach((linea, i) => {
             if (i) p.append(document.createElement("br"));
-            p.append(linea.replace(/\*\*(.+?)\*\*/g, "$1"));
+            const limpia = linea.replace(/\*\*(.+?)\*\*/g, "$1");
+            if (conCitas) anadirConCitas(p, limpia);
+            else p.append(limpia);
           });
         }
       });
@@ -223,7 +248,7 @@ function anadirMensaje(emisor: Mensaje["emisor"] | "error", texto: string, opcio
   etiqueta.textContent = emisor === "alumno" ? "Tú: " : emisor === "error" ? "Aviso: " : "Tutor: ";
   burbuja.append(etiqueta);
   const visible = emisor === "asistente" ? personalizar(texto) : texto;
-  pintarTexto(burbuja, visible);
+  pintarTexto(burbuja, visible, emisor === "asistente");
   if (emisor === "asistente" && "speechSynthesis" in window) {
     const escuchar = document.createElement("button");
     escuchar.type = "button";
@@ -280,7 +305,7 @@ async function cargarNombre(): Promise<void> {
 }
 
 async function abrirSesion(): Promise<void> {
-  const { estado: codigo, datos } = await api<{ sesionId: string; modulo: string }>("/sesiones", {
+  const { estado: codigo, datos } = await api<{ sesionId: string; modulo: string; cursoId: string; videos?: VideoCurso[] }>("/sesiones", {
     ...(cursoId ? { cursoId } : {}),
     ...(contenidoId ? { contenidoId } : {}),
   });
@@ -289,6 +314,8 @@ async function abrirSesion(): Promise<void> {
     return;
   }
   sesionId = datos.sesionId;
+  cursoSesion = datos.cursoId;
+  videos = datos.videos ?? [];
   guardar(claveSesion(), sesionId);
   ponerModulo(datos.modulo);
   lista.replaceChildren();
@@ -303,12 +330,20 @@ async function iniciar(): Promise<void> {
   await cargarNombre();
   const guardada = leer(claveSesion());
   if (guardada) {
-    const { estado: codigo, datos } = await api<{ estado: string; modulo: string; mensajes: Mensaje[] }>(
+    const { estado: codigo, datos } = await api<{
+      estado: string;
+      modulo: string;
+      cursoId: string;
+      videos?: VideoCurso[];
+      mensajes: Mensaje[];
+    }>(
       `/sesiones/${encodeURIComponent(guardada)}/mensajes`,
     );
     if (codigo === 401) return;
     if (codigo === 200 && datos.estado === "activa") {
       sesionId = guardada;
+      cursoSesion = datos.cursoId;
+      videos = datos.videos ?? [];
       ponerModulo(datos.modulo);
       saludar();
       datos.mensajes.forEach((m) => anadirMensaje(m.emisor, m.mensaje));
@@ -322,7 +357,26 @@ async function iniciar(): Promise<void> {
 }
 
 // Devuelve la respuesta (ya personalizada) o null si no la hay.
-async function enviar(texto: string, modo: "texto" | "voz"): Promise<string | null> {
+type FinRespuesta = { pregunta: string; respuesta: string; rechazada?: boolean };
+
+// Lee la respuesta en streaming (NDJSON): una línea { trozo } por frase y al final { fin } o { error }.
+async function leerLineas(cuerpoRespuesta: ReadableStream<Uint8Array>, alLinea: (datos: Record<string, unknown>) => void): Promise<void> {
+  const lector = cuerpoRespuesta.getReader();
+  const decodificador = new TextDecoder();
+  let pendiente = "";
+  for (;;) {
+    const { done, value } = await lector.read();
+    pendiente += decodificador.decode(value, { stream: !done });
+    const lineas = pendiente.split("\n");
+    pendiente = done ? "" : (lineas.pop() ?? "");
+    for (const linea of lineas) if (linea.trim()) alLinea(JSON.parse(linea));
+    if (done) return;
+  }
+}
+
+// Envía la pregunta. La respuesta se va escribiendo en el bocadillo según llega, y cada
+// trozo se pasa a `alTrozo` (para leerlo en voz alta sin esperar al final).
+async function enviar(texto: string, modo: "texto" | "voz", alTrozo?: (texto: string) => void): Promise<string | null> {
   const limpio = texto.trim();
   if (!limpio || !sesionId || enviando) return null;
   enviando = true;
@@ -335,28 +389,61 @@ async function enviar(texto: string, modo: "texto" | "voz"): Promise<string | nu
   const propio = anadirMensaje("alumno", limpio);
   const escribiendo = anadirMensaje("asistente", "Pensando…");
   escribiendo.classList.add("tutor-message--pensando");
+  const burbujaProvisional = escribiendo.querySelector<HTMLElement>(".tutor-message__bubble")!;
 
   try {
-    const { estado: codigo, datos } = await api<{ pregunta: string; respuesta: string; rechazada?: boolean }>(
-      `/sesiones/${encodeURIComponent(sesionId)}/mensajes`,
-      { texto: limpio, modo, ...(pantalla ? { pantalla } : {}) },
-    );
+    const respuesta = await fetch(`/api/tutor/sesiones/${encodeURIComponent(sesionId)}/mensajes`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ texto: limpio, modo, streaming: true, ...(pantalla ? { pantalla } : {}) }),
+    });
+
+    let fin: FinRespuesta | null = null;
+    let error: string | undefined;
+    if (respuesta.ok && respuesta.body && (respuesta.headers.get("content-type") ?? "").includes("ndjson")) {
+      let escrito = "";
+      await leerLineas(respuesta.body, (linea) => {
+        if (typeof linea.trozo === "string") {
+          escrito += linea.trozo;
+          escribiendo.classList.remove("tutor-message--pensando");
+          burbujaProvisional.replaceChildren();
+          pintarTexto(burbujaProvisional, personalizar(escrito), true);
+          cuerpo.scrollTo({ top: cuerpo.scrollHeight });
+          alTrozo?.(personalizar(linea.trozo));
+        } else if (linea.fin === true) {
+          fin = linea as unknown as FinRespuesta;
+        } else if (typeof linea.error === "string") {
+          error = linea.error;
+        }
+      });
+    } else {
+      const datos = (await respuesta.json().catch(() => ({}))) as { error?: string };
+      error = datos.error;
+      if (respuesta.status === 401) {
+        guardar(CLAVE_TOKEN, null);
+        cerrarLlamada();
+        mostrarError("Tu sesión ha caducado. Vuelve a iniciar sesión.", { login: true });
+        habilitar(false);
+      }
+    }
     escribiendo.remove();
-    if (codigo === 200) {
+
+    const final = fin as FinRespuesta | null;
+    if (final) {
       // Se muestra la pregunta tal como se guardó (con los datos personales ocultos).
-      if (datos.pregunta !== limpio) {
+      if (final.pregunta !== limpio) {
         const burbuja = propio.querySelector<HTMLElement>(".tutor-message__bubble")!;
         burbuja.replaceChildren();
-        pintarTexto(burbuja, datos.pregunta);
+        pintarTexto(burbuja, final.pregunta);
       }
-      anadirMensaje("asistente", datos.respuesta, { rechazada: datos.rechazada });
-      return personalizar(datos.respuesta);
+      anadirMensaje("asistente", final.respuesta, { rechazada: final.rechazada });
+      return personalizar(final.respuesta);
     }
-    if (codigo === 409) {
+    if (respuesta.status === 409) {
       anadirMensaje("error", "Esta conversación se cerró. Empezamos una nueva.");
       await abrirSesion();
-    } else if (codigo !== 401) {
-      anadirMensaje("error", datos.error ?? "No se pudo enviar tu pregunta.");
+    } else if (respuesta.status !== 401) {
+      anadirMensaje("error", error ?? "No se pudo enviar tu pregunta.");
     }
     return null;
   } catch {
@@ -389,10 +476,13 @@ let pendienteTrasAviso: (() => void) | null = null;
 function textoParaLeer(texto: string): string {
   return texto
     .replace(/```[\s\S]*?```/g, " Te dejo el código en el chat. ")
-    .replace(/[`*_#>]/g, "")
+    .replace(/[`*_#>«»]/g, "")
     .replace(/\s+/g, " ")
     .trim();
 }
+
+// «minuto 37:00» se lee «minuto 37».
+const textoParaLeerConMinutos = (texto: string) => minutosParaLeer(textoParaLeer(texto));
 
 const locutor = new Locutor(async (frase) => {
   const respuesta = await fetch("/api/tutor/voz/hablar", {
@@ -433,33 +523,68 @@ function hablarConNavegador(frases: string[], alTerminar: () => void): void {
 }
 
 let turnoHabla = 0;
-// Lee el texto en voz alta y avisa al terminar (no si se interrumpe).
-function hablar(texto: string, alTerminar?: () => void): void {
+
+type VozPorPartes = { anadir(texto: string): void; terminar(): void };
+
+// Lee en voz alta un texto que llega por partes (la respuesta según la escribe el tutor):
+// cada frase suena en cuanto llega. Avisa al terminar (no si se interrumpe).
+function hablarPorPartes(alTerminar?: () => void): VozPorPartes {
   callar();
-  const frases = dividirEnFrases(textoParaLeer(texto));
-  if (!frases.length) {
-    alTerminar?.();
-    return;
-  }
   const turno = ++turnoHabla;
-  const terminar = () => {
+  const frases: string[] = [];
+  let pendiente = ""; // final de un trozo que aún no es una frase completa
+  const cola = vozServidor ? locutor.cola() : null;
+  const fin = () => {
     if (turno !== turnoHabla) return;
     estado("reposo", enLlamada ? "Toca para hablar" : undefined);
     alTerminar?.();
   };
-  estado("hablando", "Hablando…");
-  if (!vozServidor) {
-    hablarConNavegador(frases, terminar);
-    return;
-  }
-  void locutor.leer(frases).then((completo) => {
-    if (turno !== turnoHabla) return; // interrumpido
-    if (completo) terminar();
-    else {
-      console.warn("Tutor IA: la voz local ha fallado; se usa la del navegador.");
-      hablarConNavegador(frases, terminar);
+  const decir = (nuevas: string[]) => {
+    for (const frase of nuevas) {
+      if (!frases.length) estado("hablando", "Hablando…");
+      frases.push(frase);
+      cola?.anadir(frase);
     }
-  });
+  };
+  return {
+    anadir(texto) {
+      if (turno !== turnoHabla) return;
+      pendiente += texto;
+      const corte = pendiente.search(/[.!?;:]\s*$/) >= 0 ? pendiente.length : 0;
+      if (corte) {
+        decir(dividirEnFrases(textoParaLeerConMinutos(pendiente)));
+        pendiente = "";
+      }
+    },
+    terminar() {
+      if (turno !== turnoHabla) return;
+      if (pendiente.trim()) decir(dividirEnFrases(textoParaLeerConMinutos(pendiente)));
+      if (!frases.length) {
+        alTerminar?.();
+        return;
+      }
+      // Sin voz local, la del navegador lee todo al final.
+      if (!cola) {
+        hablarConNavegador(frases, fin);
+        return;
+      }
+      void cola.cerrar().then((completo) => {
+        if (turno !== turnoHabla) return; // interrumpido
+        if (completo) fin();
+        else {
+          console.warn("Tutor IA: la voz local ha fallado; se usa la del navegador.");
+          hablarConNavegador(frases, fin);
+        }
+      });
+    },
+  };
+}
+
+// Lee el texto en voz alta y avisa al terminar (no si se interrumpe).
+function hablar(texto: string, alTerminar?: () => void): void {
+  const voz = hablarPorPartes(alTerminar);
+  voz.anadir(texto);
+  voz.terminar();
 }
 
 function callar(): void {
@@ -630,8 +755,10 @@ async function dictar(): Promise<void> {
   entrada.placeholder = "¿Puedes explicarme qué es…?";
   estado("reposo");
   if (dicho) {
-    const respuesta = await enviar(dicho, "voz");
-    if (respuesta) hablar(respuesta);
+    const voz = hablarPorPartes();
+    const respuesta = await enviar(dicho, "voz", (trozo) => voz.anadir(trozo));
+    if (respuesta) voz.terminar();
+    else callar();
   }
 }
 
@@ -653,16 +780,24 @@ async function turnoDeEscucha(): Promise<void> {
   }
   intentosSinVoz = 0;
   llamadaTexto.textContent = dicho;
-  const respuesta = await enviar(dicho, "voz");
+  // La respuesta suena frase a frase según la escribe el tutor.
+  const voz = hablarPorPartes(() => {
+    if (enLlamada && !silenciado) void turnoDeEscucha();
+  });
+  let escrito = "";
+  const respuesta = await enviar(dicho, "voz", (trozo) => {
+    escrito += trozo;
+    llamadaTexto.textContent = escrito;
+    voz.anadir(trozo);
+  });
   if (!enLlamada) return;
   if (!respuesta) {
+    callar();
     estado("reposo", "No he podido responder. Toca para intentarlo otra vez.");
     return;
   }
   llamadaTexto.textContent = respuesta;
-  hablar(respuesta, () => {
-    if (enLlamada && !silenciado) void turnoDeEscucha();
-  });
+  voz.terminar();
 }
 
 function abrirLlamada(): void {
@@ -779,6 +914,30 @@ function pararVoz(): void {
 }
 panel.addEventListener("tutor-cerrar", pararVoz);
 window.addEventListener("pagehide", pararVoz);
+// Clic en «minuto 37:00»: si ese vídeo ya está en pantalla, salta a ese punto;
+// si no, abre su lección en ese minuto (y el tutor sigue abierto allí).
+const MOVIL = window.matchMedia("(max-width: 520px)");
+lista.addEventListener("click", (evento) => {
+  const cita = (evento.target as Element | null)?.closest<HTMLButtonElement>(".tutor-cita");
+  if (!cita) return;
+  const contenido = cita.dataset.contenido ?? "";
+  const segundos = Number(cita.dataset.segundos) || 0;
+  if (panel.dataset.pagina === "leccion" && contenido === contenidoId) {
+    document.dispatchEvent(new CustomEvent("tutor:ir-al-minuto", { detail: { segundos } }));
+    if (MOVIL.matches) panel.dispatchEvent(new Event("tutor-pedir-cierre")); // que se vea el vídeo
+    return;
+  }
+  const curso = cursoSesion ?? cursoId;
+  if (!curso) return;
+  // Si es el vídeo del módulo de esta conversación, se sigue con ella en la lección.
+  if (sesionId && videos.find((v) => v.contenidoId === contenido)?.actual) {
+    guardar(`480_tutor_sesion_${curso}_${contenido}`, sesionId);
+  }
+  guardar("480_tutor_abrir", "1");
+  const destino = new URLSearchParams({ curso, contenido, t: String(segundos) });
+  window.location.assign(`/leccion.html?${destino}`);
+});
+
 panel.addEventListener("tutor-abierto", () => {
   if (!entrada.disabled) entrada.focus();
 });

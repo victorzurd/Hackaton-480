@@ -130,6 +130,7 @@ function crearPanel(): HTMLElement {
   nuevo.innerHTML = VENTANA;
   document.body.append(nuevo);
   nuevo.querySelector("#tutor-close")!.addEventListener("click", () => cerrar());
+  nuevo.addEventListener("tutor-pedir-cierre", () => cerrar()); // p. ej. para ver el vídeo en el móvil
   // El chat se descarga solo cuando hace falta.
   import("./tutor.js").catch(() => {
     const error = nuevo.querySelector<HTMLElement>("#tutor-error")!;
@@ -183,5 +184,14 @@ document.addEventListener("keydown", (evento) => {
 
 // Si la página guarda la sesión más tarde (al iniciar sesión), también aparece.
 crearBoton();
+// Al llegar desde un enlace «minuto 37:00» del tutor, la ventana sigue abierta.
+try {
+  if (boton && window.sessionStorage.getItem("480_tutor_abrir")) {
+    window.sessionStorage.removeItem("480_tutor_abrir");
+    if (!window.matchMedia("(max-width: 520px)").matches) abrir(); // en el móvil taparía el vídeo
+  }
+} catch {
+  /* sin almacenamiento: no se reabre */
+}
 window.addEventListener("pageshow", crearBoton);
 document.addEventListener("visibilitychange", crearBoton);

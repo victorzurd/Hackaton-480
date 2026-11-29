@@ -5,65 +5,180 @@ Servicio de voz local del Tutor IA. Solo lo usa la API (red interna de Docker).
   POST /hablar     {"texto": "..."}   -> audio/wav (Piper, castellano)
   POST /escuchar   audio WAV          -> {"texto": "..."} (whisper.cpp)
 
+Los dos modelos se cargan UNA vez al arrancar y se quedan en memoria:
+- Piper corre como un proceso fijo que lee frases por stdin (--json-input).
+- whisper.cpp corre como `whisper-server`, solo en 127.0.0.1 dentro del contenedor.
+Así cada frase no paga la carga del modelo.
+
 Solo usa la librería estándar: los modelos los ejecutan los programas en C++.
 No guarda ni registra el audio ni el texto (los archivos temporales se borran al momento).
 """
 
+import io
 import json
 import os
+import selectors
+import shutil
 import subprocess
 import tempfile
 import threading
+import time
+import urllib.error
+import urllib.request
+import uuid
+import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 PIPER = "/opt/piper/piper"
-WHISPER = "/usr/local/bin/whisper-cli"
+WHISPER_SERVER = "/usr/local/bin/whisper-server"
 MODELO_VOZ = "/modelos/voz.onnx"
 MODELO_WHISPER = "/modelos/whisper.bin"
 HILOS = str(max(1, min(4, os.cpu_count() or 1)))
+PUERTO_WHISPER = 8081
+# Decodificación voraz y contexto de audio reducido (~15 s): transcribe el doble de rápido
+# con la misma calidad en preguntas cortas. Por eso el audio se trocea en partes de 14 s.
+AJUSTES_WHISPER = ["-bs", "1", "-bo", "1", "-ac", "768"]
+SEGUNDOS_POR_TROZO = 14
 
 MAX_TEXTO = 1000
 MAX_AUDIO = 4 * 1024 * 1024  # WAV 16 kHz mono: ~2 min
 TIEMPO_MAXIMO = 60
 
-# Una síntesis y una transcripción a la vez: no saturar la CPU del portátil.
-cerrojo_voz = threading.Lock()
-cerrojo_transcripcion = threading.Lock()
 
+class Piper:
+    """Proceso de Piper siempre abierto: una línea JSON por frase, devuelve la ruta del WAV."""
 
-def sintetizar(texto: str) -> bytes:
-    with cerrojo_voz, tempfile.TemporaryDirectory() as carpeta:
-        salida = os.path.join(carpeta, "voz.wav")
-        subprocess.run(
+    def __init__(self) -> None:
+        self.cerrojo = threading.Lock()  # una síntesis a la vez: no saturar la CPU
+        self.proceso: subprocess.Popen | None = None
+
+    def arrancar(self) -> None:
+        self.proceso = subprocess.Popen(
             [
-                PIPER, "--model", MODELO_VOZ, "--output_file", salida, "--quiet",
+                PIPER, "--model", MODELO_VOZ, "--json-input", "--quiet",
                 # Un poco más pausada que por defecto: suena más natural.
                 "--length_scale", "1.05", "--noise_scale", "0.6", "--noise_w", "0.8",
                 "--sentence_silence", "0.25",
             ],
-            input=texto.encode("utf-8"),
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.DEVNULL,
+        )
+
+    def sintetizar(self, texto: str) -> bytes:
+        with self.cerrojo:
+            if self.proceso is None or self.proceso.poll() is not None:
+                self.arrancar()
+            carpeta = tempfile.mkdtemp()
+            salida = os.path.join(carpeta, "voz.wav")
+            try:
+                linea = json.dumps({"text": texto, "output_file": salida}, ensure_ascii=False) + "\n"
+                self.proceso.stdin.write(linea.encode("utf-8"))
+                self.proceso.stdin.flush()
+                # Piper escribe la ruta del WAV en stdout cuando lo ha terminado.
+                if not self.esperar_linea(TIEMPO_MAXIMO):
+                    self.proceso.kill()  # colgado: se reinicia en la siguiente
+                    raise TimeoutError("piper")
+                with open(salida, "rb") as archivo:
+                    return archivo.read()
+            finally:
+                shutil.rmtree(carpeta, ignore_errors=True)
+
+    def esperar_linea(self, segundos: float) -> bool:
+        selector = selectors.DefaultSelector()
+        selector.register(self.proceso.stdout, selectors.EVENT_READ)
+        try:
+            if not selector.select(segundos):
+                return False
+            return bool(self.proceso.stdout.readline())
+        finally:
+            selector.close()
+
+
+class Whisper:
+    """whisper-server con el modelo cargado; solo escucha dentro del contenedor."""
+
+    def __init__(self) -> None:
+        self.cerrojo = threading.Lock()  # una transcripción a la vez
+        self.proceso: subprocess.Popen | None = None
+
+    def arrancar(self) -> None:
+        self.proceso = subprocess.Popen(
+            [
+                WHISPER_SERVER, "-m", MODELO_WHISPER, "-l", "es", "-t", HILOS,
+                "--host", "127.0.0.1", "--port", str(PUERTO_WHISPER), *AJUSTES_WHISPER,
+            ],
+            # Sin su salida: incluye lo transcrito, que pueden ser datos personales.
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
-            timeout=TIEMPO_MAXIMO,
-            check=True,
         )
-        with open(salida, "rb") as archivo:
-            return archivo.read()
+        for _ in range(120):  # el modelo tarda un poco en cargar
+            if self.listo():
+                return
+            time.sleep(0.25)
 
+    def listo(self) -> bool:
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{PUERTO_WHISPER}/", timeout=1)
+            return True
+        except urllib.error.HTTPError:
+            return True  # responde: está en marcha
+        except OSError:
+            return False
 
-def transcribir(audio: bytes) -> str:
-    with cerrojo_transcripcion, tempfile.TemporaryDirectory() as carpeta:
-        entrada = os.path.join(carpeta, "entrada.wav")
-        with open(entrada, "wb") as archivo:
-            archivo.write(audio)
-        resultado = subprocess.run(
-            [WHISPER, "-m", MODELO_WHISPER, "-f", entrada, "-l", "es", "-t", HILOS, "-nt", "-np"],
-            capture_output=True,
-            timeout=TIEMPO_MAXIMO,
-            check=True,
+    def transcribir(self, audio: bytes) -> str:
+        with self.cerrojo:
+            if self.proceso is None or self.proceso.poll() is not None:
+                self.arrancar()
+            return " ".join(filter(None, (self.transcribir_trozo(trozo) for trozo in trocear(audio))))
+
+    def transcribir_trozo(self, audio: bytes) -> str:
+        limite = uuid.uuid4().hex
+        campos = [
+            ("response_format", b"json"),
+            ("temperature", b"0.0"),
+        ]
+        partes = [
+            f'--{limite}\r\nContent-Disposition: form-data; name="{nombre}"\r\n\r\n'.encode() + valor + b"\r\n"
+            for nombre, valor in campos
+        ]
+        partes.append(
+            f'--{limite}\r\nContent-Disposition: form-data; name="file"; filename="audio.wav"\r\n'
+            "Content-Type: audio/wav\r\n\r\n".encode() + audio + b"\r\n"
         )
-        texto = resultado.stdout.decode("utf-8", errors="ignore")
+        cuerpo = b"".join(partes) + f"--{limite}--\r\n".encode()
+        peticion = urllib.request.Request(
+            f"http://127.0.0.1:{PUERTO_WHISPER}/inference",
+            data=cuerpo,
+            headers={"Content-Type": f"multipart/form-data; boundary={limite}"},
+        )
+        with urllib.request.urlopen(peticion, timeout=TIEMPO_MAXIMO) as respuesta:
+            texto = json.loads(respuesta.read().decode("utf-8")).get("text", "")
         return " ".join(linea.strip() for linea in texto.splitlines() if linea.strip())
+
+
+piper = Piper()
+whisper = Whisper()
+
+
+def trocear(audio: bytes) -> list[bytes]:
+    """Divide un WAV en trozos de SEGUNDOS_POR_TROZO (si no se puede leer, lo deja entero)."""
+    try:
+        with wave.open(io.BytesIO(audio)) as entrada:
+            parametros = entrada.getparams()
+            por_trozo = parametros.framerate * SEGUNDOS_POR_TROZO
+            if parametros.nframes <= por_trozo:
+                return [audio]
+            trozos = []
+            while marcos := entrada.readframes(por_trozo):
+                salida = io.BytesIO()
+                with wave.open(salida, "wb") as escritura:
+                    escritura.setparams(parametros)
+                    escritura.writeframes(marcos)
+                trozos.append(salida.getvalue())
+            return trozos
+    except (wave.Error, EOFError):
+        return [audio]
 
 
 def es_wav(audio: bytes) -> bool:
@@ -92,7 +207,8 @@ class Manejador(BaseHTTPRequestHandler):
 
     def do_GET(self):
         if self.path == "/salud":
-            self.json(200, {"estado": "ok"})
+            vivos = piper.proceso is not None and piper.proceso.poll() is None and whisper.listo()
+            self.json(200 if vivos else 503, {"estado": "ok" if vivos else "arrancando"})
         else:
             self.json(404, {"error": "no_encontrado"})
 
@@ -104,13 +220,14 @@ class Manejador(BaseHTTPRequestHandler):
                 if not isinstance(texto, str) or not texto.strip() or len(texto) > MAX_TEXTO:
                     self.json(400, {"error": "texto_no_valido"})
                     return
-                self.responder(200, sintetizar(texto.strip()), "audio/wav")
+                # Una sola línea: Piper lee una frase por línea.
+                self.responder(200, piper.sintetizar(" ".join(texto.split())), "audio/wav")
             elif self.path == "/escuchar":
                 audio = self.leer_cuerpo(MAX_AUDIO)
                 if audio is None or not es_wav(audio):
                     self.json(400, {"error": "audio_no_valido"})
                     return
-                self.json(200, {"texto": transcribir(audio)})
+                self.json(200, {"texto": whisper.transcribir(audio)})
             else:
                 self.json(404, {"error": "no_encontrado"})
         except Exception as error:  # nunca se registra el contenido
@@ -119,5 +236,7 @@ class Manejador(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    print("Servicio de voz escuchando en el puerto 5000.", flush=True)
+    piper.arrancar()
+    whisper.arrancar()
+    print("Servicio de voz escuchando en el puerto 5000 (modelos cargados).", flush=True)
     ThreadingHTTPServer(("0.0.0.0", 5000), Manejador).serve_forever()

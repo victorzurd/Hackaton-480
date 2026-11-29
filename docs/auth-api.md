@@ -98,6 +98,15 @@ Requiere `Authorization: Bearer <token>`. Crea la matrícula en un curso activo.
 
 El examen inicial CS50P es material de práctica original en español: tiene diez preguntas abiertas con ejemplos visuales de código, una por cada contenido de la demo. Se puede contestar por escrito o mediante dictado de voz. En móviles que abren la web por HTTP en la red local, el botón enfoca la respuesta para usar el micrófono del teclado del sistema, sin necesitar HTTPS ni permiso de micrófono para el sitio. La API del curso guarda solo el texto y filtra las respuestas antes de enviarlas a Gemini.
 
+### Test interactivo al terminar cada vídeo
+
+- `GET /api/courses/:courseId/lessons/:contentId/assessment` devuelve el test del vídeo, sus instrucciones, pasos o parejas por relacionar y el estado de respuesta, sin exponer la solución.
+- `POST /api/courses/:courseId/lessons/:contentId/assessment/start` crea un intento o devuelve el intento en curso para reanudarlo.
+- `PUT /api/courses/:courseId/lessons/:contentId/assessment/answer` guarda respuestas estructuradas, como `{ "orden": ["paso-1", "paso-2"] }` o `{ "asociaciones": { "concepto-1": "funcion-2" } }`. El servidor valida la solución al finalizar.
+- `POST /api/courses/:courseId/lessons/:contentId/assessment/submit` exige responder todas las actividades, calcula el resultado, persiste errores y recomendaciones de repaso y marca el vídeo completado.
+
+Las actividades del curso CS50P son de ordenar pasos y relacionar varios conceptos, no de selección entre respuestas. Las respuestas incorrectas incluyen explicación y concepto, y crean recomendaciones persistentes enlazadas al vídeo y al minuto disponible. El intento queda registrado con puntuación. La evaluación es no oral y no sustituye la evaluación oral final del curso.
+
 ## Reels de repaso
 
 Requieren `Authorization: Bearer <token>` y solo devuelven los reels del alumno autenticado. Funcionamiento del agente en [IA/reels.md](IA/reels.md).

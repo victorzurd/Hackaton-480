@@ -4,9 +4,11 @@
  * - POST /api/tutor/sesiones                 Abre una sesión en un módulo del curso.
  * - GET  /api/tutor/sesiones/:id/mensajes    Historial de la sesión.
  * - POST /api/tutor/sesiones/:id/mensajes    Envía una pregunta (y la pantalla en la que está) y devuelve la respuesta.
+ *   Con `streaming: true` responde en NDJSON según escribe Gemini: una línea `{ trozo }` por
+ *   frase (ya filtrada) y al final `{ fin: true, pregunta, respuesta, rechazada? }` o `{ error }`.
  * - POST /api/tutor/sesiones/:id/cerrar      Cierra la sesión.
  *
- * El texto ya llega transcrito si el alumno habla (la voz se procesa en el navegador).
+ * El texto ya llega transcrito si el alumno habla (ver src/routes/voz.ts).
  * Se guarda filtrado: en la BD nunca queda un email, teléfono o DNI escrito al tutor.
  */
 import { Router, type Request, type Response } from "express";
@@ -57,6 +59,9 @@ function codigoError(error: unknown): string {
 }
 
 type SesionActiva = { modulo_id: string; curso_id: string; estado: string; modulo: string };
+// actual: es el vídeo del módulo de la sesión.
+type VideoCurso = { contenidoId: string; titulo: string; modulo: string; actual: boolean };
+const MAX_VIDEOS = 200;
 
 export function createTutorRouter({ db, jwtSecret, opcionesIA = {} }: TutorDependencies) {
   const router = Router();
@@ -78,6 +83,20 @@ export function createTutorRouter({ db, jwtSecret, opcionesIA = {} }: TutorDepen
     return rows[0];
   }
 
+  // Vídeos del curso, para que la pantalla convierta «minuto 37:00» en un enlace al vídeo.
+  async function videosDelCurso(cursoId: string, moduloId: string): Promise<VideoCurso[]> {
+    const { rows } = await db.query<VideoCurso>(
+      `SELECT c.id::text AS "contenidoId", c.titulo, m.titulo AS modulo, (c.modulo_id = $2::bigint) AS actual
+       FROM academy.contenidos c
+       JOIN academy.modulos m ON m.id = c.modulo_id
+       WHERE m.curso_id = $1 AND c.tipo = 'video' AND c.disponible
+       ORDER BY m.orden, c.orden
+       LIMIT ${MAX_VIDEOS}`,
+      [cursoId, moduloId],
+    );
+    return rows;
+  }
+
   // Todo es opcional, para poder abrir el tutor desde cualquier pantalla:
   // - contenidoId (lección) o moduloId: ese módulo.
   // - Solo cursoId: el módulo por el que va el alumno (el primero con contenidos pendientes,
@@ -92,7 +111,7 @@ export function createTutorRouter({ db, jwtSecret, opcionesIA = {} }: TutorDepen
     }
 
     try {
-      const { rows } = await db.query<{ id: string; modulo: string; curso_id: string }>(
+      const { rows } = await db.query<{ id: string; modulo: string; curso_id: string; modulo_id: string }>(
         `WITH curso AS (
            SELECT ma.curso_id
            FROM academy.matriculas ma
@@ -122,7 +141,7 @@ export function createTutorRouter({ db, jwtSecret, opcionesIA = {} }: TutorDepen
            SELECT $1, id FROM modulo
            RETURNING id, modulo_id
          )
-         SELECT nueva.id::text, modulo.titulo AS modulo, modulo.curso_id::text
+         SELECT nueva.id::text, modulo.titulo AS modulo, modulo.curso_id::text, modulo.id::text AS modulo_id
          FROM nueva JOIN modulo ON modulo.id = nueva.modulo_id`,
         [response.locals.alumnoId, cursoId ?? null, moduloId ?? null, contenidoId ?? null],
       );
@@ -130,7 +149,8 @@ export function createTutorRouter({ db, jwtSecret, opcionesIA = {} }: TutorDepen
         response.status(404).json({ error: "Matricúlate en un curso para hablar con el tutor." });
         return;
       }
-      response.status(201).json({ sesionId: rows[0].id, modulo: rows[0].modulo, cursoId: rows[0].curso_id });
+      const videos = await videosDelCurso(rows[0].curso_id, rows[0].modulo_id);
+      response.status(201).json({ sesionId: rows[0].id, modulo: rows[0].modulo, cursoId: rows[0].curso_id, videos });
     } catch (error) {
       console.error("Tutor IA: no se pudo abrir la sesión.", codigoError(error));
       response.status(500).json({ error: "No se pudo abrir la sesión con el tutor." });
@@ -157,7 +177,8 @@ export function createTutorRouter({ db, jwtSecret, opcionesIA = {} }: TutorDepen
          ORDER BY fecha, id`,
         [sesionId],
       );
-      response.json({ estado: sesion.estado, modulo: sesion.modulo, mensajes: rows });
+      const videos = await videosDelCurso(sesion.curso_id, sesion.modulo_id);
+      response.json({ estado: sesion.estado, modulo: sesion.modulo, cursoId: sesion.curso_id, videos, mensajes: rows });
     } catch (error) {
       console.error("Tutor IA: no se pudo leer el historial.", codigoError(error));
       response.status(500).json({ error: "No se pudo cargar la conversación." });
@@ -166,7 +187,12 @@ export function createTutorRouter({ db, jwtSecret, opcionesIA = {} }: TutorDepen
 
   router.post("/sesiones/:id/mensajes", async (request: Request, response: Response) => {
     const sesionId = request.params.id;
-    const { texto, modo, pantalla } = (request.body ?? {}) as { texto?: unknown; modo?: unknown; pantalla?: unknown };
+    const { texto, modo, pantalla, streaming } = (request.body ?? {}) as {
+      texto?: unknown;
+      modo?: unknown;
+      pantalla?: unknown;
+      streaming?: unknown;
+    };
     if (!idValido(sesionId)) {
       response.status(400).json({ error: "La sesión indicada no es válida." });
       return;
@@ -230,6 +256,25 @@ export function createTutorRouter({ db, jwtSecret, opcionesIA = {} }: TutorDepen
         texto: fila.mensaje,
       }));
 
+      // En streaming, la cabecera sale con la primera frase; los errores posteriores van como línea.
+      const enviarLinea = (datos: object) => {
+        if (!response.headersSent) {
+          response.status(200);
+          response.setHeader("Content-Type", "application/x-ndjson; charset=utf-8");
+          response.setHeader("Cache-Control", "no-store");
+          response.flushHeaders();
+        }
+        response.write(`${JSON.stringify(datos)}\n`);
+      };
+      const terminar = (codigo: number, datos: object) => {
+        if (streaming !== true) response.status(codigo).json(datos);
+        else if (!response.headersSent && codigo !== 200) response.status(codigo).json(datos);
+        else {
+          enviarLinea(codigo === 200 ? { fin: true, ...datos } : datos);
+          response.end();
+        }
+      };
+
       const resultado = await responderTutor(
         db,
         {
@@ -244,14 +289,15 @@ export function createTutorRouter({ db, jwtSecret, opcionesIA = {} }: TutorDepen
           pantalla: leerPantalla(pantalla),
         },
         opcionesIA,
+        streaming === true ? (frase) => enviarLinea({ trozo: frase }) : undefined,
       );
       if (!resultado.ok) {
-        response.status(503).json({ error: "El tutor no está disponible ahora mismo. Inténtalo de nuevo en unos segundos." });
+        terminar(503, { error: "El tutor no está disponible ahora mismo. Inténtalo de nuevo en unos segundos." });
         return;
       }
       // Una pregunta rechazada no se guarda: así no vuelve a Gemini con el historial.
       if (resultado.rechazo) {
-        response.json({ pregunta: pregunta.texto, respuesta: resultado.respuesta, rechazada: true });
+        terminar(200, { pregunta: pregunta.texto, respuesta: resultado.respuesta, rechazada: true });
         return;
       }
 
@@ -261,10 +307,14 @@ export function createTutorRouter({ db, jwtSecret, opcionesIA = {} }: TutorDepen
          VALUES ($1, 'alumno', $2, clock_timestamp()), ($1, 'asistente', $3, clock_timestamp())`,
         [sesionId, pregunta.texto, resultado.respuesta],
       );
-      response.json({ pregunta: pregunta.texto, respuesta: resultado.respuesta });
+      terminar(200, { pregunta: pregunta.texto, respuesta: resultado.respuesta });
     } catch (error) {
       console.error("Tutor IA: no se pudo responder.", codigoError(error));
-      response.status(500).json({ error: "No se pudo enviar tu pregunta." });
+      if (!response.headersSent) response.status(500).json({ error: "No se pudo enviar tu pregunta." });
+      else {
+        response.write(`${JSON.stringify({ error: "No se pudo enviar tu pregunta." })}\n`);
+        response.end();
+      }
     }
   });
 

@@ -137,35 +137,82 @@ export function dividirEnFrases(texto: string, maximo = 400): string[] {
  * Lee frases con la voz de Piper. Pide el audio de la siguiente mientras suena la actual.
  * `pedirAudio` devuelve el WAV de una frase (o lanza si el servicio falla).
  */
+export type ColaVoz = {
+  anadir(frase: string): void;
+  cerrar(): Promise<boolean>;
+};
+
 export class Locutor {
   private reproductor = new Audio();
   private turno = 0;
+  private despertarCola: (() => void) | null = null;
 
   constructor(private pedirAudio: (frase: string) => Promise<Blob>) {}
 
-  /** Devuelve true si se leyó entero; false si se interrumpió o falló. */
-  async leer(frases: string[], alEmpezar?: () => void): Promise<boolean> {
+  /**
+   * Devuelve true si se leyó entero; false si se interrumpió o falló.
+   * `alEmpezar` se llama cuando empieza a sonar la primera frase (p. ej. para animar la mascota).
+   */
+  leer(frases: string[], alEmpezar?: () => void): Promise<boolean> {
+    const cola = this.cola(alEmpezar);
+    frases.forEach((frase) => cola.anadir(frase));
+    return cola.cerrar();
+  }
+
+  /**
+   * Lee frases según van llegando (p. ej. mientras el tutor escribe la respuesta).
+   * Cada frase pide su audio al añadirla y suena en orden. `cerrar()` indica que no
+   * llegarán más y devuelve true si se leyó todo; false si se interrumpió o falló.
+   * `alEmpezar` se llama una vez, cuando empieza a sonar la primera frase.
+   */
+  cola(alEmpezar?: () => void): ColaVoz {
     const turno = ++this.turno;
-    const pendientes = frases.map(() => null as Promise<Blob> | null);
-    const pedir = (i: number) => (pendientes[i] ??= this.pedirAudio(frases[i]));
-    try {
-      for (let i = 0; i < frases.length; i++) {
-        const audio = await pedir(i);
-        if (i + 1 < frases.length) void pedir(i + 1).catch(() => undefined);
-        if (turno !== this.turno) return false;
-        if (i === 0) alEmpezar?.();
-        const url = URL.createObjectURL(audio);
-        try {
-          await this.reproducir(url, turno);
-        } finally {
-          URL.revokeObjectURL(url);
+    const audios: Promise<Blob>[] = [];
+    let cerrada = false;
+    let despertar: (() => void) | null = null;
+    const avisar = () => {
+      despertar?.();
+      despertar = null;
+    };
+
+    const reproduccion = (async () => {
+      try {
+        for (let i = 0; ; i++) {
+          while (i >= audios.length && !cerrada && turno === this.turno) {
+            await new Promise<void>((resolver) => (despertar = resolver));
+          }
+          if (turno !== this.turno) return false;
+          if (i >= audios.length) return true;
+          const audio = await audios[i];
+          if (turno !== this.turno) return false;
+          const url = URL.createObjectURL(audio);
+          if (i === 0) alEmpezar?.();
+          try {
+            await this.reproducir(url, turno);
+          } finally {
+            URL.revokeObjectURL(url);
+          }
         }
-        if (turno !== this.turno) return false;
+      } catch {
+        return false;
       }
-      return true;
-    } catch {
-      return false;
-    }
+    })();
+    this.despertarCola = avisar;
+
+    return {
+      anadir: (frase) => {
+        if (cerrada || turno !== this.turno) return;
+        const audio = this.pedirAudio(frase);
+        audio.catch(() => undefined); // el fallo se trata al reproducirla
+        audios.push(audio);
+        avisar();
+      },
+      cerrar: () => {
+        cerrada = true;
+        avisar();
+        return reproduccion;
+      },
+    };
   }
 
   private reproducir(url: string, turno: number): Promise<void> {
@@ -185,5 +232,7 @@ export class Locutor {
   callar(): void {
     this.turno++;
     this.reproductor.pause();
+    this.despertarCola?.(); // una cola esperando frases termina ya
+    this.despertarCola = null;
   }
 }

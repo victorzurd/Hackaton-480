@@ -1,46 +1,69 @@
 import "dotenv/config";
-import { readdir, readFile } from "node:fs/promises";
+import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
-import { runMigrations, type Migration } from "./migration-runner";
 import { pool } from "./pool";
 
-async function loadMigrations(): Promise<Migration[]> {
-  const directory = resolve(process.cwd(), "DataBase", "migrations");
-  const files = (await readdir(directory))
-    .filter((file) => /^\d+_[a-z0-9_-]+\.sql$/i.test(file))
-    .sort((left, right) => left.localeCompare(right, "en"));
-
-  return Promise.all(
-    files.map(async (file) => ({
-      id: file.replace(/\.sql$/i, ""),
-      sql: await readFile(resolve(directory, file), "utf8"),
-    })),
-  );
-}
-
 async function migrate(): Promise<void> {
-  const seedSql = await readFile(
-    resolve(process.cwd(), "DataBase", "seeds", "cs50p_demo.sql"),
+  const migrationSql = await readFile(
+    resolve(process.cwd(), "DataBase/migrations/001_auth_fields.sql"),
     "utf8",
   );
-  const summary = await runMigrations(pool, await loadMigrations(), {
-    id: "seed_cs50p_demo",
-    sql: seedSql,
-  });
-  if (summary.baselined.length > 0 || summary.seedBaselined) {
-    console.log("Esquema heredado reconocido y registrado en el historial.", summary);
-  } else if (summary.applied.length > 0 || summary.seedApplied) {
-    console.log("Configuración de base de datos completada.", summary);
-  } else {
-    console.log("Base de datos al día; no se repitieron migraciones ni seeds.", summary);
+  const itineraryMigrationSql = await readFile(
+    resolve(process.cwd(), "DataBase/migrations/002_itinerarios_personalizados.sql"),
+    "utf8",
+  );
+  const initialAssessmentMigrationSql = await readFile(
+    resolve(process.cwd(), "DataBase/migrations/003_examen_inicial_curso.sql"),
+    "utf8",
+  );
+  const interactiveVideoAssessmentMigrationSql = await readFile(
+    resolve(process.cwd(), "DataBase/migrations/004_tests_interactivos_video.sql"),
+    "utf8",
+  );
+  const interactiveActivitiesMigrationSql = await readFile(
+    resolve(process.cwd(), "DataBase/migrations/005_actividades_sin_opcion_multiple.sql"),
+    "utf8",
+  );
+  const finalExamMigrationSql = await readFile(
+    resolve(process.cwd(), "DataBase/migrations/006_examen_final_curso.sql"),
+    "utf8",
+  );
+  // Después de la 005, que reescribe la configuración de las actividades.
+  const activityKeywordsMigrationSql = await readFile(
+    resolve(process.cwd(), "DataBase/migrations/007_palabras_clave_actividades.sql"),
+    "utf8",
+  );
+  const seedSql = await readFile(
+    resolve(process.cwd(), "DataBase/seeds/cs50p_demo.sql"),
+    "utf8",
+  );
+  const client = await pool.connect();
+
+  try {
+    await client.query("BEGIN");
+    await client.query(migrationSql);
+    await client.query(itineraryMigrationSql);
+    await client.query(initialAssessmentMigrationSql);
+    await client.query(seedSql);
+    await client.query(interactiveVideoAssessmentMigrationSql);
+    await client.query(interactiveActivitiesMigrationSql);
+    await client.query(finalExamMigrationSql);
+    await client.query(activityKeywordsMigrationSql);
+    // El seed establece search_path para sus consultas; no lo dejamos
+    // modificado en la conexión que vuelve al pool.
+    await client.query("RESET search_path");
+    await client.query("COMMIT");
+    console.log("Migraciones aplicadas y curso CS50P cargado con actividades interactivas por vídeo.");
+  } catch (error) {
+    await client.query("ROLLBACK");
+    throw error;
+  } finally {
+    client.release();
+    await pool.end();
   }
 }
 
-void migrate()
-  .catch((error: unknown) => {
-    console.error("No se pudo completar la inicialización de la base de datos:", error);
-    process.exitCode = 1;
-  })
-  .finally(async () => {
-    await pool.end();
-  });
+migrate().catch((error: unknown) => {
+  console.error("No se pudo aplicar la migración:", error);
+  process.exitCode = 1;
+});

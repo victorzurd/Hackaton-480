@@ -52,10 +52,10 @@
               <button class="text-button assessment-exit" id="assessment-exit" type="button">← Guardar y salir</button>
               <div id="assessment-active">
                 <header class="assessment-heading">
-                  <p class="section-kicker">ANTES DE EMPEZAR</p>
+                  <p class="section-kicker" id="assessment-kicker">ANTES DE EMPEZAR</p>
                   <h3 id="assessment-title">Empecemos por lo que ya sabes.</h3>
                   <p id="assessment-course-title" class="assessment-course-title"></p>
-                  <p class="assessment-intro">La mascota te hará una pregunta cada vez. Respóndele hablando o abre la escritura con el botón. Es un diagnóstico, no una nota.</p>
+                  <p id="assessment-intro" class="assessment-intro">La mascota te hará una pregunta cada vez. Respóndele hablando o abre la escritura con el botón. Es un diagnóstico, no una nota.</p>
                 </header>
                 <div class="assessment-progress-copy">
                   <span id="assessment-step-label">Pregunta 1 de 1</span>
@@ -85,9 +85,9 @@
                 </div>
               </div>
               <div id="assessment-complete" class="assessment-complete" hidden>
-                <span class="assessment-complete__mark" aria-hidden="true">✓</span>
-                <p class="section-kicker">ITINERARIO PREPARADO</p>
-                <h3>Tu itinerario ya está preparado.</h3>
+                <span id="assessment-complete-mark" class="assessment-complete__mark" aria-hidden="true">✓</span>
+                <p id="assessment-complete-kicker" class="section-kicker">ITINERARIO PREPARADO</p>
+                <h3 id="assessment-complete-title">Tu itinerario ya está preparado.</h3>
                 <div class="assessment-host assessment-host--result" aria-label="Mensaje de tu tutor IA">
                   <span id="assessment-complete-mascot" class="assessment-host__mascot"></span>
                   <div class="assessment-host__bubble">
@@ -97,6 +97,10 @@
                 </div>
                 <p id="assessment-result-copy"></p>
                 <p id="assessment-order-copy" class="assessment-order-copy"></p>
+                <div id="assessment-final-feedback" class="assessment-mastered-wrap" hidden>
+                  <h4>Conceptos que conviene repasar</h4>
+                  <div id="assessment-final-feedback-list" class="assessment-final-review__items"></div>
+                </div>
                 <div id="assessment-mastered-wrap" class="assessment-mastered-wrap" hidden>
                   <h4>Contenidos que ya dominas</h4>
                   <ul id="assessment-mastered-list"></ul>

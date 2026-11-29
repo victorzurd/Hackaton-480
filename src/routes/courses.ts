@@ -3,6 +3,7 @@ import type { Pool } from "pg";
 import { verifyToken } from "../security/token";
 import { evaluarItinerarioInicial, type RespuestaEvaluacion } from "../ia/itinerario/evaluar-inicial";
 import { crearReelDesdeRespuesta } from "../reels/servicio";
+import { createFinalAssessmentRouter } from "./examen-final";
 
 type CourseDependencies = {
   db: Pool;
@@ -57,6 +58,7 @@ function mapCourse(row: CourseRow) {
           fechaMatricula: row.fecha_matricula,
           progreso: finalizado ? 100 : videos === 0 ? 0 : Math.round((completados / videos) * 100),
           evaluacionInicialCompletada: row.evaluacion_inicial_completada ?? false,
+          cursoSuperado: finalizado,
         }
       : {}),
   };
@@ -94,6 +96,8 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
       response.status(500).json({ error: "No se pudo validar la sesión." });
     }
   });
+
+  router.use("/:courseId/final-assessment", createFinalAssessmentRouter(db));
 
   router.get("/:courseId/lessons/:contentId", async (request: Request, response: Response) => {
     const { courseId, contentId } = request.params;
@@ -739,7 +743,7 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
          JOIN academy.modulos modulo ON modulo.id = pregunta.modulo_id
          JOIN academy.contenidos contenido ON contenido.id = pregunta.contenido_id
          JOIN academy.respuestas respuesta
-           ON respuesta.intento_id = $2 AND respuesta.pregunta_id = pregunta.id AND respuesta.respondida = TRUE
+           ON respuesta.intento_id = $2 AND respuesta.pregunta_id = pregunta.id
          LEFT JOIN LATERAL (
            SELECT opcion.texto FROM academy.opciones_pregunta opcion
            WHERE opcion.pregunta_id = pregunta.id
@@ -1034,9 +1038,36 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
           estado: evaluation.estado,
         });
       }
+      const finalStatus = await db.query<{ id: string | null; titulo: string | null; disponible: boolean; superado: boolean }>(
+        `SELECT final.id::text AS id, final.titulo,
+                NOT EXISTS (
+                  SELECT 1 FROM academy.itinerarios i JOIN academy.modulos m ON m.id = i.modulo_id
+                  JOIN academy.itinerario_contenidos ic ON ic.itinerario_id = i.id
+                  LEFT JOIN academy.progreso_contenido pc ON pc.alumno_id = i.alumno_id AND pc.contenido_id = ic.contenido_id
+                  WHERE i.alumno_id = $1 AND m.curso_id = $2 AND COALESCE(pc.estado, ic.estado) NOT IN ('completado', 'saltado')
+                ) AND NOT EXISTS (
+                  SELECT 1 FROM academy.evaluaciones e JOIN academy.contenidos c ON c.id = e.contenido_id
+                  JOIN academy.modulos m ON m.id = c.modulo_id AND m.curso_id = $2
+                  JOIN academy.itinerarios it ON it.modulo_id = m.id AND it.alumno_id = $1
+                  JOIN academy.itinerario_contenidos ic ON ic.itinerario_id = it.id AND ic.contenido_id = c.id
+                  WHERE e.tipo = 'intermedia' AND NOT EXISTS (
+                    SELECT 1 FROM academy.intentos_evaluacion terminado
+                    WHERE terminado.alumno_id = $1 AND terminado.evaluacion_id = e.id AND terminado.estado = 'completado'
+                  )
+                ) AS disponible,
+                matricula.estado = 'finalizado' AS superado
+         FROM academy.matriculas matricula
+         LEFT JOIN academy.evaluaciones final ON final.curso_id = matricula.curso_id AND final.tipo = 'final'
+         WHERE matricula.alumno_id = $1 AND matricula.curso_id = $2 AND matricula.estado IN ('activo', 'finalizado')`,
+        [response.locals.alumnoId, courseId],
+      );
       response.json({
         curso: { id: first.curso_id, titulo: first.curso_titulo, descripcion: first.curso_descripcion },
         modulos: [...modules.values()],
+        examenFinal: finalStatus.rows[0] ? {
+          id: finalStatus.rows[0].id, titulo: finalStatus.rows[0].titulo,
+          disponible: finalStatus.rows[0].disponible, superado: finalStatus.rows[0].superado,
+        } : null,
       });
     } catch (error) {
       console.error("Error al cargar el itinerario del curso:", error);

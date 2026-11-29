@@ -644,6 +644,10 @@ body { background: var(--surface-soft); }
 .itinerary-summary__track span { display: block; height: 100%; border-radius: inherit; background: var(--state-success); transition: width 180ms ease; }
 .itinerary-tree { display: grid; gap: 14px; }
 .itinerary-module { position: relative; padding: 18px 20px 12px; border: 1px solid var(--border-subtle); border-radius: 14px; background: white; }
+.itinerary-final-exam { display: grid; gap: 10px; }
+.itinerary-final-exam h4 { margin: 0; font-size: 18px; }
+.itinerary-final-exam .itinerary-module__description { margin: 0; }
+.itinerary-final-exam .button:disabled { opacity: .72; cursor: not-allowed; }
 .itinerary-module__heading { display: flex; align-items: center; gap: 13px; }
 .itinerary-module__number { display: grid; width: 42px; height: 42px; flex: 0 0 auto; place-items: center; border-radius: 12px; color: #174f3c; background: #e6f4e9; font-size: 13px; font-weight: 750; }
 .itinerary-module__heading h4 { margin: 0; font-size: 18px; letter-spacing: -0.02em; }
@@ -1266,6 +1270,19 @@ a.itinerary-lesson__title:hover { text-decoration: underline; text-underline-off
   border-radius: inherit;
   background: var(--state-success);
 }
+
+.course-completed {
+  margin: auto 0 0;
+  padding: 14px 16px;
+  border: 1px solid #b8dec7;
+  border-radius: 10px;
+  color: #18583b;
+  background: #e9f5ed;
+  font-weight: 750;
+}
+
+.assessment-final-review { margin-top: 20px; }
+.assessment-final-review__items { display: grid; gap: 12px; }
 
 .course-empty {
   grid-column: 1 / -1;

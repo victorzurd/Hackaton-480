@@ -24,6 +24,10 @@ async function migrate(): Promise<void> {
     resolve(process.cwd(), "DataBase/migrations/005_actividades_sin_opcion_multiple.sql"),
     "utf8",
   );
+  const finalExamMigrationSql = await readFile(
+    resolve(process.cwd(), "DataBase/migrations/006_examen_final_curso.sql"),
+    "utf8",
+  );
   const seedSql = await readFile(
     resolve(process.cwd(), "DataBase/seeds/cs50p_demo.sql"),
     "utf8",
@@ -38,6 +42,7 @@ async function migrate(): Promise<void> {
     await client.query(seedSql);
     await client.query(interactiveVideoAssessmentMigrationSql);
     await client.query(interactiveActivitiesMigrationSql);
+    await client.query(finalExamMigrationSql);
     // El seed establece search_path para sus consultas; no lo dejamos
     // modificado en la conexión que vuelve al pool.
     await client.query("RESET search_path");

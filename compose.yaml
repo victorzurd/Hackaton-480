@@ -35,7 +35,7 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
       # Voces de los pódcast: Gemini TTS (o «piper» para usar solo la voz local).
-      GEMINI_TTS_MODEL: ${GEMINI_TTS_MODEL:-gemini-3.8-flash-tts}
+      GEMINI_TTS_MODEL: ${GEMINI_TTS_MODEL:-gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts}
       PODCAST_VOCES: ${PODCAST_VOCES:-gemini}
       PODCAST_VOZ_LUCIA: ${PODCAST_VOZ_LUCIA:-Leda}
       PODCAST_VOZ_MARIO: ${PODCAST_VOZ_MARIO:-Puck}

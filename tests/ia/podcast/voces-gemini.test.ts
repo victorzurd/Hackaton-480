@@ -56,10 +56,10 @@ describe("voces de Gemini", () => {
 
   test("graba cada bloque con su presentador y une el audio", async () => {
     const { fetchFalso, peticiones } = ttsFalso();
-    const guion = Array.from({ length: 6 }, (_, i) => linea(i % 2 ? "Mario" : "Lucía", "x".repeat(800)));
+    const guion = Array.from({ length: 6 }, (_, i) => linea(i % 2 ? "Mario" : "Lucía", "x".repeat(3_000)));
     const resultado = await grabarConGemini(guion, { fetch: fetchFalso, clave: "clave-de-prueba" });
     assert.ok(resultado.ok);
-    assert.equal(peticiones.length, 3); // 6 × 800 caracteres → 3 bloques
+    assert.equal(peticiones.length, 3); // 6 × 3.000 caracteres → 3 bloques de 8.000 como máximo
     const partes = peticiones[0].cuerpo.contents[0].parts;
     assert.deepEqual(partes.map((p: any) => p.speechMetadata.speaker), ["Lucía", "Mario"]);
     const voces = peticiones[0].cuerpo.generationConfig.speechConfig.multiSpeakerVoiceConfig.speakerVoiceConfigs;
@@ -73,6 +73,23 @@ describe("voces de Gemini", () => {
     const resultado = await grabarConGemini(lineas(4), { fetch: fetchFalso, clave: "clave-de-prueba" });
     assert.deepEqual(resultado, { ok: false, motivo: "error_gemini" });
     assert.equal(peticiones.length, 1); // un 400 no se reintenta
+  });
+
+  test("un guion normal es una sola petición", async () => {
+    const { fetchFalso, peticiones } = ttsFalso();
+    assert.ok((await grabarConGemini(lineas(60), { fetch: fetchFalso, clave: "clave-de-prueba" })).ok);
+    assert.equal(peticiones.length, 1);
+  });
+
+  test("sin cuota en un modelo, prueba el siguiente; con otro error, no", async () => {
+    const sinCuota = ttsFalso({ fallaEn: 0, estado: 429 });
+    assert.ok((await grabarConGemini(lineas(4), { fetch: sinCuota.fetchFalso, clave: "clave-de-prueba" })).ok);
+    const modelos = sinCuota.peticiones.map((p) => p.url.split("/models/")[1].split(":")[0]);
+    assert.deepEqual(modelos, ["gemini-3.8-flash-tts", "gemini-3.8-flash-lite-tts"]);
+
+    const roto = ttsFalso({ fallaEn: 0, estado: 400 });
+    assert.equal((await grabarConGemini(lineas(4), { fetch: roto.fetchFalso, clave: "clave-de-prueba" })).ok, false);
+    assert.equal(roto.peticiones.length, 1);
   });
 
   test("sin clave no llama a nadie", async () => {

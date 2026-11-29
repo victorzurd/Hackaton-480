@@ -20,7 +20,7 @@ flowchart LR
 | Paso | Dónde | Detalle |
 |---|---|---|
 | Guion | `src/ia/podcast` (`escribirGuion`) | Gemini, por la pasarela, con la transcripción en español. Devuelve JSON `{ titulo, lineas: [{ quien, texto }] }` y se valida (8-150 intervenciones, ~12 min como máximo). |
-| Voces | `src/ia/podcast/voces-gemini.ts` | **TTS de Gemini con dos hablantes** (`gemini-3.8-flash-tts`; Lucía = `Leda`, Mario = `Puck`). El guion se graba en bloques de ~1,5 min, tres a la vez, y se une en un WAV. Suena natural: entona las preguntas, ríe y reacciona. |
+| Voces | `src/ia/podcast/voces-gemini.ts` | **TTS de Gemini con dos hablantes** (Lucía = `Leda`, Mario = `Puck`). El guion entero va en **una sola petición** (los muy largos, en bloques de ~8 min). Si `gemini-3.8-flash-tts` no tiene cuota, se usa `gemini-3.8-flash-lite-tts`. Suena natural: entona las preguntas, ríe y reacciona. |
 | MP3 | servicio `voz`, `POST /mp3` | Pasa el WAV a MP3 mono de 64 kbps con `lame`. |
 | Respaldo | servicio `voz`, `POST /podcast` | Si Gemini falla, Piper (`es_ES-sharvard-medium`, dos hablantes) lee el guion en local. |
 | Guardado | `generarPodcast` | MP3 en el volumen `podcasts` (se sirve en `/podcasts/ID.mp3`) y fila en `academy.podcasts`: guion, duración y estado. |
@@ -55,7 +55,9 @@ flowchart LR
 | Variable | Por defecto | Para qué |
 |---|---|---|
 | `PODCAST_VOCES` | `gemini` | `piper` para usar solo la voz local |
-| `GEMINI_TTS_MODEL` | `gemini-3.8-flash-tts` | Modelo de voz de Gemini |
+| `GEMINI_TTS_MODEL` | `gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts` | Modelos de voz, en orden: si uno no tiene cuota se prueba el siguiente |
 | `PODCAST_VOZ_LUCIA` / `PODCAST_VOZ_MARIO` | `Leda` / `Puck` | Voces de Gemini (otras: Aoede, Kore, Charon, Achird…) |
+
+**Cuota:** en el plan gratuito, cada modelo de voz permite **10 peticiones al día** (normalmente un pódcast = 1 petición). Si se acaban, el pódcast sale con Piper. Para más, hay que activar la facturación de la clave en Google AI Studio.
 
 Para rehacer los pódcast ya generados con otras voces, borra las filas de `academy.podcasts` y los MP3 del volumen `podcasts`.

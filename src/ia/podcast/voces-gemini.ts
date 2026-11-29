@@ -3,22 +3,24 @@
  * Piper, con entonación de pregunta, risas y reacciones. Solo recibe el guion de la clase,
  * que ya escribió Gemini a partir del material del curso: ningún dato del alumno.
  *
- * El guion se graba por bloques (~1,5 min) en paralelo y se une en un solo WAV.
- * Si algo falla, quien llama usa Piper como respaldo.
+ * El guion se graba en una sola petición (o en pocos bloques si es muy largo): el plan gratuito
+ * solo permite unas pocas peticiones al día por modelo. Si un modelo se queda sin cuota se prueba
+ * el siguiente de la lista; si todos fallan, quien llama usa Piper como respaldo.
  */
 import type { OpcionesCliente } from "../gemini/cliente";
 import type { LineaGuion } from "./index";
 
 const URL_BASE = "https://generativelanguage.googleapis.com/v1beta/models";
-const MODELO_TTS = "gemini-3.8-flash-tts";
+// Orden de preferencia; cada modelo tiene su propia cuota.
+const MODELOS_TTS = "gemini-3.8-flash-tts,gemini-3.8-flash-lite-tts";
 export const VOCES_POR_DEFECTO = { Lucía: "Leda", Mario: "Puck" } as const;
-export const CARACTERES_POR_BLOQUE = 1_800; // ~1,5 min de audio por petición
+export const CARACTERES_POR_BLOQUE = 8_000; // ~8 min de audio por petición (probado: 5.000 → 5 min)
 const EN_PARALELO = 3;
-const TIEMPO_POR_BLOQUE_MS = 180_000;
+const TIEMPO_POR_BLOQUE_MS = 300_000;
 const PAUSA_ENTRE_BLOQUES_S = 0.35;
 const CLAVES_DE_EJEMPLO = [/^$/, /^replace-with/i, /^Api_Gemini$/];
 
-export type MotivoErrorVozGemini = "sin_clave" | "error_gemini" | "audio_no_valido";
+export type MotivoErrorVozGemini = "sin_clave" | "sin_cuota" | "error_gemini" | "audio_no_valido";
 type Pcm = { muestras: Buffer; frecuencia: number };
 
 /** Agrupa las intervenciones en bloques que no pasen de `maximo` caracteres. */
@@ -84,7 +86,7 @@ type RespuestaTts = { candidates?: Array<{ content?: { parts?: Array<{ inlineDat
 async function grabarBloque(
   bloque: LineaGuion[],
   { url, clave, peticionHttp, voces }: { url: string; clave: string; peticionHttp: typeof fetch; voces: Record<string, string> },
-): Promise<Pcm | undefined> {
+): Promise<Pcm | "sin_cuota" | undefined> {
   const cuerpo = JSON.stringify({
     // Este modelo no admite instrucciones de sistema: cada intervención va marcada con su presentador.
     contents: [{ role: "user", parts: bloque.map(({ quien, texto }) => ({ text: texto, speechMetadata: { speaker: quien } })) }],
@@ -113,7 +115,9 @@ async function grabarBloque(
         const audio = datos.candidates?.[0]?.content?.parts?.find((parte) => parte.inlineData?.data)?.inlineData;
         return audio?.data ? leerPcm(Buffer.from(audio.data, "base64"), audio.mimeType ?? "") : undefined;
       }
-      if (respuesta.status !== 429 && respuesta.status < 500) return undefined; // no tiene sentido reintentar
+      // Sin cuota (429): reintentar ahora no sirve, se prueba otro modelo.
+      if (respuesta.status === 429) return "sin_cuota";
+      if (respuesta.status < 500) return undefined;
     } catch {
       /* red o tiempo agotado: se reintenta una vez */
     }
@@ -129,36 +133,51 @@ export async function grabarConGemini(
 ): Promise<{ ok: true; wav: Buffer; segundos: number } | { ok: false; motivo: MotivoErrorVozGemini }> {
   const clave = (opciones.clave ?? process.env.GEMINI_API_KEY)?.trim() ?? "";
   if (CLAVES_DE_EJEMPLO.some((patron) => patron.test(clave))) return { ok: false, motivo: "sin_clave" };
-  const modelo = process.env.GEMINI_TTS_MODEL?.trim() || MODELO_TTS;
+  const modelos = (process.env.GEMINI_TTS_MODEL?.trim() || MODELOS_TTS).split(",").map((m) => m.trim()).filter(Boolean);
   const voces = {
     Lucía: process.env.PODCAST_VOZ_LUCIA?.trim() || VOCES_POR_DEFECTO.Lucía,
     Mario: process.env.PODCAST_VOZ_MARIO?.trim() || VOCES_POR_DEFECTO.Mario,
   };
-  const ajustes = {
-    url: `${URL_BASE}/${encodeURIComponent(modelo)}:generateContent`,
-    clave,
-    peticionHttp: opciones.fetch ?? fetch,
-    voces,
-  };
-
   const bloques = enBloques(lineas);
-  const grabados: Array<Pcm | undefined> = new Array(bloques.length);
+
+  let motivo: MotivoErrorVozGemini = "error_gemini";
+  for (const modelo of modelos) {
+    const grabado = await grabarTodo(bloques, {
+      url: `${URL_BASE}/${encodeURIComponent(modelo)}:generateContent`,
+      clave,
+      peticionHttp: opciones.fetch ?? fetch,
+      voces,
+    });
+    if (grabado.ok) return grabado;
+    motivo = grabado.motivo;
+    if (motivo !== "sin_cuota") break; // otro error: no se gasta la cuota de los demás modelos
+  }
+  return { ok: false, motivo };
+}
+
+async function grabarTodo(
+  bloques: LineaGuion[][],
+  ajustes: Parameters<typeof grabarBloque>[1],
+): Promise<{ ok: true; wav: Buffer; segundos: number } | { ok: false; motivo: MotivoErrorVozGemini }> {
+  const grabados: Array<Pcm | "sin_cuota" | undefined> = new Array(bloques.length);
   let siguiente = 0;
   let fallado = false;
   const trabajador = async () => {
     while (!fallado && siguiente < bloques.length) {
       const indice = siguiente++;
       grabados[indice] = await grabarBloque(bloques[indice], ajustes);
-      if (!grabados[indice]) fallado = true;
+      if (typeof grabados[indice] !== "object") fallado = true;
     }
   };
   await Promise.all(Array.from({ length: Math.min(EN_PARALELO, bloques.length) }, trabajador));
-  if (fallado || grabados.some((pcm) => !pcm)) return { ok: false, motivo: "error_gemini" };
+  if (grabados.includes("sin_cuota")) return { ok: false, motivo: "sin_cuota" };
+  if (fallado || grabados.some((pcm) => typeof pcm !== "object")) return { ok: false, motivo: "error_gemini" };
+  const audios = grabados as Pcm[];
 
-  const frecuencia = grabados[0]!.frecuencia;
-  if (grabados.some((pcm) => pcm!.frecuencia !== frecuencia)) return { ok: false, motivo: "audio_no_valido" };
+  const frecuencia = audios[0].frecuencia;
+  if (audios.some((pcm) => pcm.frecuencia !== frecuencia)) return { ok: false, motivo: "audio_no_valido" };
   const silencio = Buffer.alloc(Math.round(frecuencia * PAUSA_ENTRE_BLOQUES_S) * 2);
-  const muestras = Buffer.concat(grabados.flatMap((pcm, i) => (i ? [silencio, pcm!.muestras] : [pcm!.muestras])));
+  const muestras = Buffer.concat(audios.flatMap((pcm, i) => (i ? [silencio, pcm.muestras] : [pcm.muestras])));
   if (muestras.length < frecuencia * 2) return { ok: false, motivo: "audio_no_valido" }; // menos de 1 s
   return { ok: true, wav: comoWav({ muestras, frecuencia }), segundos: muestras.length / 2 / frecuencia };
 }

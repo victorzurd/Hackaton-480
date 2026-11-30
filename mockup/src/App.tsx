@@ -89,13 +89,13 @@ export default function App() {
   useEffect(()=>{document.title='480 Academy · Tu aprendizaje, en movimiento'},[])
   if(view==='login') return <div className="grid min-h-dvh bg-[#f6f7f4] text-[#202a24] lg:grid-cols-2">
     <section className="relative hidden flex-col justify-between overflow-hidden bg-[#15291f] p-12 text-white lg:flex">
-      <div><AcademyBrand/></div>
+      <div><AcademyBrand login/></div>
       <div className="h-72"><Art/></div>
       <div><p className="mb-5 text-sm tracking-widest text-[#a9e6bd]">EL FUTURO SE APRENDE.</p><h1 className="max-w-lg text-5xl font-medium leading-tight">Tu siguiente gran paso empieza contigo.</h1><p className="mt-6 max-w-md text-base leading-7 text-[#c3d1c5]">Formación audiovisual, práctica y un tutor que te acompaña. A tu ritmo, con nuevas posibilidades en cada lección.</p></div>
       <p className="mt-12 text-sm text-[#b8cdbd]">480 Academy · Aprende. Conecta. Avanza.</p>
     </section>
     <main className="flex items-center justify-center px-6 py-12"><div className="w-full max-w-[420px]">
-      <div className="mb-12 lg:hidden"><AcademyBrand/></div>
+      <div className="mb-12 lg:hidden"><AcademyBrand login/></div>
       <p className="mb-3 text-sm font-medium tracking-widest text-[#4e7046]">TU ESPACIO DE APRENDIZAJE</p><h1 className="text-4xl font-semibold tracking-tight">Vuelve a conectar.</h1><p className="mb-8 mt-4 text-sm leading-6 text-[#5e7056]">Inicia sesión para continuar tu itinerario.</p>
       <form onSubmit={e=>{e.preventDefault();setInitialDone(false);setInitialResponses([]);nav('catalog')}} className="space-y-5">
         <label className="block text-sm font-medium">Correo electrónico<input type="email" required autoComplete="username" placeholder="alex@ejemplo.com" className="mt-2 min-h-12 w-full rounded-lg border border-[#bfceb6] bg-white px-4 text-base"/></label>

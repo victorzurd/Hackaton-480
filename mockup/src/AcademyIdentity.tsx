@@ -1,12 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import logo from './assets/logo-480.svg'
+import darkLogo from './assets/logo-480-dark.svg'
 import openMouth from './assets/tutor-open.svg'
 import closedMouth from './assets/tutor-closed.svg'
 
-export function AcademyBrand() {
+export function AcademyBrand({ login = false }: { login?: boolean }) {
   const [failed, setFailed] = useState(false)
   return <span className="inline-flex items-center gap-2 whitespace-nowrap">
-    <span className="inline-flex h-10 items-center rounded-lg bg-[#202522] px-2.5">{failed ? <span className="text-xl font-bold text-white">480</span> : <img src={logo} onError={()=>setFailed(true)} alt="480" className="h-7 w-[69px]"/>}</span>
+    <span className={`inline-flex h-10 items-center rounded-lg px-2.5 ${login ? '' : 'bg-[#202522]'}`}>
+      {failed ? <span className={`text-xl font-bold ${login ? 'text-[#202522] lg:text-white' : 'text-white'}`}>480</span> : login ? <picture>
+        <source srcSet={logo} media="(min-width: 1024px)"/>
+        <img src={darkLogo} onError={()=>setFailed(true)} alt="480" className="h-7 w-[69px]"/>
+      </picture> : <img src={logo} onError={()=>setFailed(true)} alt="480" className="h-7 w-[69px]"/>}
+    </span>
     <span className="text-lg font-semibold tracking-tight">Academy</span>
   </span>
 }

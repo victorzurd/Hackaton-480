@@ -14,6 +14,9 @@ type CourseRow = {
   id: string;
   titulo: string;
   descripcion: string | null;
+  categoria: string | null;
+  nivel: string | null;
+  portada_url: string | null;
   total_modulos: number;
   total_videos: number;
   estado?: "activo" | "finalizado";
@@ -50,6 +53,9 @@ function mapCourse(row: CourseRow) {
     id: row.id,
     titulo: row.titulo,
     descripcion: row.descripcion,
+    categoria: row.categoria,
+    nivel: row.nivel,
+    portadaUrl: row.portada_url,
     modulos: Number(row.total_modulos),
     videos,
     ...(row.estado
@@ -114,6 +120,8 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
         modulo_titulo: string | null;
         video_url: string | null;
         duracion_segundos: number | null;
+        ultimo_segundo_visto: number | null;
+        porcentaje_progreso: number | null;
         transcripcion_texto: string | null;
         transcripcion_idioma: string | null;
         transcripcion_fragmentos: TranscriptFragment[] | null;
@@ -130,6 +138,8 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
          modulo.titulo AS modulo_titulo,
          contenido.url AS video_url,
          contenido.duracion_segundos,
+         progreso.ultimo_segundo_visto,
+         progreso.porcentaje AS porcentaje_progreso,
          transcripcion.texto AS transcripcion_texto,
          transcripcion.idioma AS transcripcion_idioma,
          COALESCE(fragmentos.fragmentos, '[]'::json) AS transcripcion_fragmentos
@@ -144,6 +154,8 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
               AND modulo_curso.curso_id = $2
           )
          LEFT JOIN academy.modulos modulo ON modulo.id = contenido.modulo_id
+         LEFT JOIN academy.progreso_contenido progreso
+           ON progreso.alumno_id = $1 AND progreso.contenido_id = contenido.id
          LEFT JOIN LATERAL (
            SELECT transcripciones.id, transcripciones.texto, transcripciones.idioma
            FROM academy.transcripciones transcripciones
@@ -187,6 +199,12 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
           moduloTitulo: lesson.modulo_titulo,
           videoUrl: lesson.video_url,
           duracionSegundos: lesson.duracion_segundos,
+          ...(lesson.ultimo_segundo_visto == null || lesson.ultimo_segundo_visto <= 0
+            ? {}
+            : { progreso: {
+                ultimoSegundoVisto: lesson.ultimo_segundo_visto,
+                porcentaje: Number(lesson.porcentaje_progreso ?? 0),
+              } }),
           transcripcion: lesson.transcripcion_texto === null
             ? null
             : {
@@ -199,6 +217,66 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
     } catch (error) {
       console.error("Error al consultar la lección:", error);
       response.status(500).json({ error: "No se pudo cargar la lección." });
+    }
+  });
+
+  router.put("/:courseId/lessons/:contentId/progress", async (request: Request, response: Response) => {
+    const { courseId, contentId } = request.params;
+    const segundo = (request.body as Record<string, unknown> | undefined)?.segundo;
+    if (!isValidDatabaseId(courseId) || !isValidDatabaseId(contentId)) {
+      response.status(400).json({ error: "El curso o el vídeo indicado no es válido." });
+      return;
+    }
+    if (typeof segundo !== "number" || !Number.isInteger(segundo) || segundo < 0 || segundo > 86_400) {
+      response.status(400).json({ error: "El segundo de reproducción no es válido." });
+      return;
+    }
+
+    try {
+      const result = await db.query<{ ultimo_segundo_visto: number; porcentaje: number }>(
+        `WITH video AS (
+           SELECT contenido.id, contenido.duracion_segundos
+           FROM academy.contenidos contenido
+           JOIN academy.modulos modulo ON modulo.id = contenido.modulo_id
+           WHERE contenido.id = $3 AND contenido.tipo = 'video' AND contenido.disponible = TRUE
+             AND modulo.curso_id = $2
+             AND (contenido.duracion_segundos IS NULL OR $4 <= contenido.duracion_segundos)
+             AND EXISTS (
+               SELECT 1 FROM academy.matriculas matricula
+               WHERE matricula.alumno_id = $1 AND matricula.curso_id = $2
+                 AND matricula.estado IN ('activo', 'finalizado')
+             )
+         )
+         INSERT INTO academy.progreso_contenido
+           (alumno_id, contenido_id, estado, porcentaje, ultimo_segundo_visto, fecha_inicio)
+         SELECT $1, video.id, 'en_curso',
+                CASE WHEN video.duracion_segundos > 0
+                  THEN LEAST(99.9, $4::numeric * 100 / video.duracion_segundos)
+                  ELSE 0 END,
+                $4, CURRENT_TIMESTAMP
+         FROM video
+         ON CONFLICT (alumno_id, contenido_id) DO UPDATE SET
+           estado = CASE WHEN academy.progreso_contenido.estado IN ('completado', 'saltado')
+             THEN academy.progreso_contenido.estado ELSE 'en_curso' END,
+           porcentaje = CASE WHEN academy.progreso_contenido.estado IN ('completado', 'saltado')
+             THEN academy.progreso_contenido.porcentaje
+             ELSE GREATEST(academy.progreso_contenido.porcentaje, EXCLUDED.porcentaje) END,
+           ultimo_segundo_visto = CASE WHEN academy.progreso_contenido.estado IN ('completado', 'saltado')
+             THEN academy.progreso_contenido.ultimo_segundo_visto ELSE EXCLUDED.ultimo_segundo_visto END,
+           fecha_inicio = COALESCE(academy.progreso_contenido.fecha_inicio, CURRENT_TIMESTAMP),
+           fecha_actualizacion = CURRENT_TIMESTAMP
+         RETURNING ultimo_segundo_visto, porcentaje`,
+        [response.locals.alumnoId, courseId, contentId, segundo],
+      );
+      const progress = result.rows[0];
+      if (!progress) {
+        response.status(404).json({ error: "No se encontró una lección autorizada para guardar el avance." });
+        return;
+      }
+      response.json({ guardado: true, ultimoSegundoVisto: progress.ultimo_segundo_visto });
+    } catch (error) {
+      console.error("No se pudo guardar el progreso de la lección:", error);
+      response.status(500).json({ error: "No se pudo guardar el avance de la lección." });
     }
   });
 
@@ -443,6 +521,9 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
            c.id::text,
            c.titulo,
            c.descripcion,
+           c.categoria,
+           c.nivel,
+           c.portada_url,
            COUNT(DISTINCT m.id)::int AS total_modulos,
            COUNT(DISTINCT v.id)::int AS total_videos
          FROM academy.cursos c
@@ -487,6 +568,9 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
            c.id::text,
            c.titulo,
            c.descripcion,
+           c.categoria,
+           c.nivel,
+           c.portada_url,
            matricula.estado,
            matricula.fecha_matricula::text,
            EXISTS (
@@ -915,6 +999,75 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
     } catch (error) {
       console.error("Error al terminar el examen inicial.", error instanceof Error ? error.message : "Error desconocido.");
       response.status(500).json({ error: "No se pudo finalizar el examen inicial." });
+    }
+  });
+
+  router.get("/:id/overview", async (request: Request, response: Response) => {
+    const courseId = request.params.id;
+    if (!isValidDatabaseId(courseId)) {
+      response.status(400).json({ error: "El curso indicado no es válido." });
+      return;
+    }
+
+    try {
+      const courseResult = await db.query<CourseRow & { diagnostico_completado: boolean; examen_final_configurado: boolean }>(
+        `SELECT c.id::text, c.titulo, c.descripcion, c.categoria, c.nivel, c.portada_url,
+                matricula.estado, matricula.fecha_matricula::text,
+                COUNT(DISTINCT m.id)::int AS total_modulos,
+                COUNT(DISTINCT v.id)::int AS total_videos,
+                COUNT(DISTINCT v.id) FILTER (WHERE progreso.estado IN ('completado', 'saltado'))::int AS videos_completados,
+                EXISTS (
+                  SELECT 1 FROM academy.evaluaciones inicial
+                  JOIN academy.intentos_evaluacion intento
+                    ON intento.evaluacion_id = inicial.id AND intento.alumno_id = $1 AND intento.estado = 'completado'
+                  WHERE inicial.curso_id = c.id AND inicial.tipo = 'inicial'
+                ) AS diagnostico_completado,
+                EXISTS (SELECT 1 FROM academy.evaluaciones final WHERE final.curso_id = c.id AND final.tipo = 'final') AS examen_final_configurado
+         FROM academy.cursos c
+         LEFT JOIN academy.matriculas matricula
+           ON matricula.alumno_id = $1 AND matricula.curso_id = c.id AND matricula.estado IN ('activo', 'finalizado')
+         LEFT JOIN academy.modulos m ON m.curso_id = c.id
+         LEFT JOIN academy.contenidos v ON v.modulo_id = m.id AND v.tipo = 'video' AND v.disponible = TRUE
+         LEFT JOIN academy.progreso_contenido progreso ON progreso.contenido_id = v.id AND progreso.alumno_id = $1
+         WHERE c.id = $2 AND (c.activo = TRUE OR matricula.estado IS NOT NULL)
+         GROUP BY c.id, matricula.estado, matricula.fecha_matricula`,
+        [response.locals.alumnoId, courseId],
+      );
+      const row = courseResult.rows[0];
+      if (!row) {
+        response.status(404).json({ error: "No se encontró el curso solicitado." });
+        return;
+      }
+
+      const modules = await db.query<{
+        id: string; titulo: string; descripcion: string | null; orden: number;
+        total_contenidos: number; contenidos_completados: number;
+      }>(
+        `SELECT m.id::text, m.titulo, m.descripcion, m.orden,
+                COUNT(DISTINCT contenido.id)::int AS total_contenidos,
+                COUNT(DISTINCT contenido.id) FILTER (WHERE progreso.estado IN ('completado', 'saltado'))::int AS contenidos_completados
+         FROM academy.modulos m
+         LEFT JOIN academy.contenidos contenido ON contenido.modulo_id = m.id AND contenido.disponible = TRUE
+         LEFT JOIN academy.progreso_contenido progreso
+           ON progreso.contenido_id = contenido.id AND progreso.alumno_id = $1
+         WHERE m.curso_id = $2
+         GROUP BY m.id
+         ORDER BY m.orden`,
+        [response.locals.alumnoId, courseId],
+      );
+      response.json({
+        curso: mapCourse(row),
+        diagnosticoInicialCompletado: row.diagnostico_completado,
+        examenFinalConfigurado: row.examen_final_configurado,
+        modulos: modules.rows.map((module) => ({
+          id: module.id, titulo: module.titulo, descripcion: module.descripcion,
+          orden: module.orden, totalContenidos: Number(module.total_contenidos),
+          contenidosCompletados: Number(module.contenidos_completados),
+        })),
+      });
+    } catch (error) {
+      console.error("Error al cargar la ficha del curso:", error);
+      response.status(500).json({ error: "No se pudo cargar la ficha del curso." });
     }
   });
 

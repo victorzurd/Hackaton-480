@@ -94,7 +94,7 @@ docker compose up --build -d
 
 La interfaz y la API quedan disponibles en `https://localhost` y en `http://localhost:3000`. El contenedor `api` ejecuta `npm run migrate` antes de iniciar la aplicación.
 
-El migrador ejecuta en cada arranque, en una transacción y en este orden: `001_auth_fields.sql`, `002_itinerarios_personalizados.sql`, `003_examen_inicial_curso.sql`, `004_podcasts_unicos.sql`, el seed `cs50p_demo.sql`, `004_tests_interactivos_video.sql`, `005_actividades_sin_opcion_multiple.sql`, `006_examen_final_curso.sql`, `007_palabras_clave_actividades.sql` y `008_cuestionarios_video.sql`. El seed va antes de 004–007 porque estas modifican sus preguntas. Todas se pueden repetir sin error, también si el volumen de PostgreSQL ya existía.
+El migrador ejecuta en cada arranque, en una transacción y en este orden: `001_auth_fields.sql`, `002_itinerarios_personalizados.sql`, `003_examen_inicial_curso.sql`, `004_podcasts_unicos.sql`, el seed `cs50p_demo.sql`, `004_tests_interactivos_video.sql`, `005_actividades_sin_opcion_multiple.sql`, `006_examen_final_curso.sql`, `007_palabras_clave_actividades.sql`, `008_cuestionarios_video.sql` y `009_catalog_metadata.sql`. El seed va antes de 004–007 porque estas modifican sus preguntas. Todas se pueden repetir sin error, también si el volumen de PostgreSQL ya existía.
 
 El migrador no importa los cuestionarios sincronizados con vídeo: ver [docs/cuestionarios-video.md](docs/cuestionarios-video.md).
 
@@ -111,7 +111,7 @@ En este modo la aplicación está en `http://localhost:3000`, sin HTTPS. Ejecuta
 
 `npm run dev` compila el TypeScript de la interfaz e inicia la API con `NODE_ENV=development`. Para probar la pantalla de lección sin iniciar sesión, abre `http://localhost:3000/leccion.html?preview=1`. El preview solo se sirve en ese modo; `npm start` sin `NODE_ENV=development` y Docker (`NODE_ENV=production`) lo mantienen deshabilitado.
 
-Consulta los endpoints y ejemplos en [docs/auth-api.md](docs/auth-api.md). Para el flujo, el preview y la validación del reproductor, consulta [docs/reproductor-lecciones.md](docs/reproductor-lecciones.md). La edad se declara durante el registro y no se verifica documentalmente. Solo se guarda la preferencia de bolsa de trabajo para cuentas de 18 años o más; la decisión del usuario es opcional y empieza desactivada.
+Consulta los endpoints y ejemplos en [docs/auth-api.md](docs/auth-api.md). Para el flujo, el preview y la validación del reproductor, consulta [docs/reproductor-lecciones.md](docs/reproductor-lecciones.md). La edad se declara durante el registro y no se verifica documentalmente.
 
 En una lección real, los cuestionarios sincronizados muestran marcadores sobre el vídeo y pausan la reproducción al llegar a una pregunta pendiente; se puede responder o saltar. El preview no carga cuestionarios porque no consulta la API. Las actividades de ordenar y relacionar se abren aparte en [web/test.html](web/test.html). Consulta el [reproductor de lecciones](docs/reproductor-lecciones.md) y el [contrato de API de cuestionarios de vídeo](docs/cuestionarios-video-api.md).
 

@@ -115,6 +115,7 @@ function cargarEstilos(hojas: string[]): void {
 
 let panel: HTMLElement | null = null;
 let boton: HTMLButtonElement | null = null;
+const paginaTutor = document.body.dataset.page === "tutor";
 
 function crearPanel(): HTMLElement {
   const { curso, contenido } = contextoDeLaPagina();
@@ -126,10 +127,16 @@ function crearPanel(): HTMLElement {
   nuevo.dataset.curso = curso;
   nuevo.dataset.contenido = contenido;
   nuevo.dataset.pagina = document.body.dataset.page ?? "";
+  if (paginaTutor) nuevo.classList.add("tutor-panel--page");
   nuevo.hidden = true;
   nuevo.innerHTML = VENTANA;
-  document.body.append(nuevo);
-  nuevo.querySelector("#tutor-close")!.addEventListener("click", () => cerrar());
+  const host = paginaTutor ? document.querySelector<HTMLElement>("#tutor-page-host") : null;
+  host?.querySelector(".tutor-page-loading")?.remove();
+  (host ?? document.body).append(nuevo);
+  nuevo.querySelector("#tutor-close")!.addEventListener("click", () => {
+    if (paginaTutor) window.location.assign("/cursos.html");
+    else cerrar();
+  });
   nuevo.addEventListener("tutor-pedir-cierre", () => cerrar()); // p. ej. para ver el vídeo en el móvil
   // El chat se descarga solo cuando hace falta.
   import("./tutor.js").catch(() => {
@@ -158,7 +165,18 @@ function cerrar(): void {
 }
 
 function crearBoton(): void {
-  if (!sesionIniciada() || boton) return;
+  if (!sesionIniciada()) {
+    if (paginaTutor) window.location.replace("/index.html");
+    return;
+  }
+  if (paginaTutor) {
+    if (panel) return;
+    cargarEstilos(["/mascota.css", "/tutor-boton.css", "/tutor.css"]);
+    panel = crearPanel();
+    abrir();
+    return;
+  }
+  if (boton) return;
   cargarEstilos(["/mascota.css", "/tutor-boton.css", "/tutor.css"]);
 
   boton = document.createElement("button");
@@ -179,6 +197,10 @@ function crearBoton(): void {
 document.addEventListener("keydown", (evento) => {
   if (evento.key !== "Escape" || !panel || panel.hidden) return;
   if (!panel.querySelector<HTMLElement>("#tutor-call")!.hidden) return;
+  if (paginaTutor) {
+    window.location.assign("/cursos.html");
+    return;
+  }
   cerrar();
 });
 

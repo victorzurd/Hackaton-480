@@ -372,3 +372,58 @@
     animation: none;
   }
 }
+
+.podcast-player__cover-image {
+  width: 72px;
+  height: 72px;
+  flex: none;
+  object-fit: cover;
+  border: 1px solid rgb(255 255 255 / 20%);
+  border-radius: 12px;
+}
+
+.lesson-podcast__unavailable {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  color: #285369;
+  background: #e9f5f9;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.podcast-transcript {
+  margin-top: 16px;
+  overflow: hidden;
+  color: #18251e;
+  background: rgb(255 255 255 / 7%);
+  border: 1px solid rgb(255 255 255 / 20%);
+  border-radius: 10px;
+}
+
+.podcast-transcript summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 9px 12px;
+  color: #f4fff9;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  list-style: none;
+}
+
+.podcast-transcript summary::-webkit-details-marker { display: none; }
+.podcast-transcript summary::after { margin-left: auto; content: "⌄"; color: #b9d8c6; font-size: 17px; }
+.podcast-transcript[open] summary::after { transform: rotate(180deg); }
+.podcast-transcript__body { display: grid; gap: 8px; padding: 2px 12px 12px; }
+.podcast-transcript__line { margin: 0; padding: 9px 10px; border-radius: 8px; color: #ecf5ee; background: rgb(255 255 255 / 8%); font-size: 13px; line-height: 1.5; }
+.podcast-transcript__speaker { color: #75f0ae; }
+
+@media (max-width: 520px) {
+  .podcast-player__cover-image { width: 56px; height: 56px; border-radius: 9px; }
+  .podcast-player__avatar { width: 38px; height: 38px; font-size: 15px; }
+  .podcast-player__avatar--m { margin-left: -12px; }
+  .podcast-player__cover { gap: 9px; }
+  .podcast-transcript__line { font-size: 12px; }
+}

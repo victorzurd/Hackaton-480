@@ -1,4 +1,4 @@
-import { cambiarEstado, crearMascota, type EstadoMascota } from "./mascota.js";
+import type { EstadoMascota } from "./mascota.js";
 import { Locutor, dividirEnFrases } from "./voz-local.js";
 import { anadirClipsAlResultado } from "./reels-resultado.js";
 
@@ -15,6 +15,9 @@ type Course = {
   id: string;
   titulo: string;
   descripcion: string | null;
+  categoria?: string | null;
+  nivel?: string | null;
+  portadaUrl?: string | null;
   modulos: number;
   videos: number;
   estado?: "activo" | "finalizado";
@@ -57,7 +60,18 @@ type InitialAssessmentSession = {
 
 type CourseTab = "available" | "enrolled";
 
-type CoursePageView = "assessment" | "itinerary";
+type CoursePageView = "detail" | "assessment" | "itinerary";
+type CourseOverviewModule = {
+  id: string; titulo: string; descripcion: string | null; orden: number;
+  totalContenidos: number; contenidosCompletados: number;
+};
+type CourseOverviewResponse = {
+  curso: Course;
+  diagnosticoInicialCompletado: boolean;
+  examenFinalConfigurado: boolean;
+  modulos: CourseOverviewModule[];
+  error?: string;
+};
 
 const currentPage = document.body.dataset.page ?? "login";
 
@@ -83,16 +97,18 @@ const byId = <T extends HTMLElement>(id: string): T => {
   const formIds = new Set(["login-form", "register-step-one", "register-step-two"]);
   const inputIds = new Set([
     "login-email", "login-password", "register-name", "register-email",
-    "register-password", "register-age", "register-employment", "register-consent",
+    "register-password", "register-age", "register-consent",
     "course-search",
   ]);
+  const selectIds = new Set(["course-level"]);
   const buttonIds = new Set([
     "mode-login", "mode-register", "login-submit", "back-to-step-one",
     "register-submit", "logout-button", "itinerary-back", "assessment-exit",
     "assessment-view-itinerary", "assessment-retry", "assessment-previous", "assessment-next",
-    "assessment-read-question", "assessment-write-toggle",
+    "assessment-read-question", "assessment-write-toggle", "course-detail-back", "course-detail-action",
+    "assessment-start-voice", "assessment-start-text", "assessment-start-final",
   ]);
-  const tag = formIds.has(id) ? "form" : inputIds.has(id) ? "input" : buttonIds.has(id) ? "button" : "div";
+  const tag = formIds.has(id) ? "form" : inputIds.has(id) ? "input" : selectIds.has(id) ? "select" : buttonIds.has(id) ? "button" : "div";
   const placeholder = document.createElement(tag);
   detachedElements.set(id, placeholder);
   return placeholder as unknown as T;
@@ -119,15 +135,16 @@ const stepProgressFill = byId<HTMLSpanElement>("step-progress-fill");
 const stepLabel = byId<HTMLSpanElement>("step-label");
 const stepName = byId<HTMLSpanElement>("step-name");
 const ageInput = byId<HTMLInputElement>("register-age");
-const employmentOption = byId<HTMLDivElement>("employment-option");
-const employmentAgeNote = byId<HTMLParagraphElement>("employment-age-note");
-const employmentInput = byId<HTMLInputElement>("register-employment");
 const loginForm = byId<HTMLFormElement>("login-form");
 const dashboardTitle = byId<HTMLHeadingElement>("dashboard-title");
 const dashboardCopy = byId<HTMLParagraphElement>("dashboard-copy");
 const courseSearch = byId<HTMLInputElement>("course-search");
+const courseFilters = byId<HTMLElement>("course-filters");
+const courseCategories = byId<HTMLDivElement>("course-categories");
+const courseLevel = byId<HTMLSelectElement>("course-level");
 const courseList = byId<HTMLDivElement>("course-list");
 const courseStatus = byId<HTMLParagraphElement>("course-status");
+const courseLoadingSkeleton = byId<HTMLElement>("course-loading-skeleton");
 const coursePanel = byId<HTMLElement>("course-panel");
 const courseSectionTitle = byId<HTMLHeadingElement>("course-section-title");
 const courseSectionCopy = byId<HTMLParagraphElement>("course-section-copy");
@@ -136,11 +153,32 @@ const courseTabs = Array.from(
 );
 const courseTabBar = courseTabs[0]?.parentElement as HTMLElement | undefined;
 const itineraryView = byId<HTMLElement>("itinerary-view");
+const courseDetailView = byId<HTMLElement>("course-detail-view");
+const courseHeaderContext = byId<HTMLElement>("course-header-context");
+const courseDetailTitle = byId<HTMLHeadingElement>("course-detail-title");
+const courseDetailStatus = byId<HTMLParagraphElement>("course-detail-status");
+const courseDetailBack = byId<HTMLButtonElement>("course-detail-back");
+const courseDetailState = byId<HTMLElement>("course-detail-state");
+const courseDetailDescription = byId<HTMLParagraphElement>("course-detail-description");
+const courseDetailMeta = byId<HTMLParagraphElement>("course-detail-meta");
+const courseDetailImage = byId<HTMLImageElement>("course-detail-image");
+const courseDetailProgress = byId<HTMLElement>("course-detail-progress");
+const courseDetailProgressLabel = byId<HTMLElement>("course-detail-progress-label");
+const courseDetailProgressValue = byId<HTMLElement>("course-detail-progress-value");
+const courseDetailProgressTrack = byId<HTMLDivElement>("course-detail-progress-track");
+const courseDetailProgressFill = byId<HTMLSpanElement>("course-detail-progress-fill");
+const courseDetailFinalStatus = byId<HTMLParagraphElement>("course-detail-final-status");
+const courseDetailNextCopy = byId<HTMLParagraphElement>("course-detail-next-copy");
+const courseDetailAction = byId<HTMLButtonElement>("course-detail-action");
+const courseDetailModules = byId<HTMLOListElement>("course-detail-modules");
+const courseDetailModuleCount = byId<HTMLElement>("course-detail-module-count");
+const courseDetailModulesDisclosure = byId<HTMLDetailsElement>("course-detail-modules-disclosure");
 const itineraryTitle = byId<HTMLHeadingElement>("itinerary-title");
 const itineraryDescription = byId<HTMLParagraphElement>("itinerary-description");
 const itinerarySummary = byId<HTMLDivElement>("itinerary-summary");
 const itineraryStatus = byId<HTMLParagraphElement>("itinerary-status");
 const itineraryTree = byId<HTMLDivElement>("itinerary-tree");
+const itineraryCurrentPanel = byId<HTMLElement>("itinerary-current-panel");
 const itineraryBack = byId<HTMLButtonElement>("itinerary-back");
 const assessmentView = byId<HTMLElement>("assessment-view");
 const assessmentActive = byId<HTMLElement>("assessment-active");
@@ -161,21 +199,42 @@ const assessmentMasteredList = byId<HTMLUListElement>("assessment-mastered-list"
 const assessmentExit = byId<HTMLButtonElement>("assessment-exit");
 const assessmentViewItinerary = byId<HTMLButtonElement>("assessment-view-itinerary");
 const assessmentRetry = byId<HTMLButtonElement>("assessment-retry");
+const assessmentIntroScreen = byId<HTMLElement>("assessment-intro-screen");
+const assessmentIntroKicker = byId<HTMLElement>("assessment-intro-kicker");
+const assessmentIntroTitle = byId<HTMLHeadingElement>("assessment-intro-title");
+const assessmentIntroCopy = byId<HTMLElement>("assessment-intro-copy");
+const assessmentIntroNote = byId<HTMLElement>("assessment-intro-note");
+const assessmentIntroPrivacy = byId<HTMLElement>("assessment-intro-privacy");
+const assessmentStartVoice = byId<HTMLButtonElement>("assessment-start-voice");
+const assessmentStartText = byId<HTMLButtonElement>("assessment-start-text");
+const assessmentStartFinal = byId<HTMLButtonElement>("assessment-start-final");
 const assessmentHostMascot = byId<HTMLElement>("assessment-host-mascot");
 const assessmentHostMessage = byId<HTMLElement>("assessment-host-message");
 const assessmentHostState = byId<HTMLElement>("assessment-host-state");
+const assessmentTranscript = byId<HTMLElement>("assessment-transcript");
 const assessmentReadQuestion = byId<HTMLButtonElement>("assessment-read-question");
 const assessmentCompleteMascot = byId<HTMLElement>("assessment-complete-mascot");
 const assessmentCompleteMessage = byId<HTMLElement>("assessment-complete-message");
-const assessmentMascotFace = crearMascota("assessment-host__face");
-const assessmentCompleteMascotFace = crearMascota("assessment-host__face");
-assessmentHostMascot.append(assessmentMascotFace);
-assessmentCompleteMascot.append(assessmentCompleteMascotFace);
+const assessmentResultRoute = byId<HTMLElement>("assessment-result-route");
+const assessmentResultRouteSummary = byId<HTMLElement>("assessment-result-route-summary");
+const assessmentResultRouteNext = byId<HTMLElement>("assessment-result-route-next");
+const assessmentResultRouteModules = byId<HTMLOListElement>("assessment-result-route-modules");
+const assessmentMascotFaces = [
+  assessmentHostMascot.querySelector<HTMLImageElement>("img"),
+  assessmentCompleteMascot.querySelector<HTMLImageElement>("img"),
+];
 assessmentReadQuestion.hidden = typeof Audio === "undefined";
 
 function setAssessmentMascotState(state: EstadoMascota): void {
-  cambiarEstado(assessmentMascotFace, state);
-  cambiarEstado(assessmentCompleteMascotFace, state);
+  const imageByState: Record<EstadoMascota, string> = {
+    reposo: "tutor-reposo.png",
+    escuchando: "tutor-escuchando.png",
+    pensando: "tutor-pensando.png",
+    hablando: "tutor-hablando.png",
+  };
+  for (const image of assessmentMascotFaces) {
+    if (image) image.src = `/assets/${imageByState[state]}`;
+  }
   assessmentHostState.textContent = ({
     reposo: "Te escucho cuando quieras responder",
     escuchando: "Te estoy escuchando…",
@@ -245,9 +304,12 @@ let activeCourseTab: CourseTab = "available";
 let courseSearchTimer: number | undefined;
 let activeCourseRequest: AbortController | null = null;
 let renderedCourseListKey = "";
+const courseCache: Record<CourseTab, Course[] | null> = { available: null, enrolled: null };
+let selectedCourseCategory = "";
 let activeAssessmentCourse: Course | null = null;
 let activeAssessment: InitialAssessmentSession | null = null;
 let activeAssessmentKind: "inicial" | "final" = "inicial";
+let assessmentInputPreference: "voz" | "texto" = "voz";
 let activeAssessmentQuestionIndex = 0;
 const pendingAssessmentAnswers = new Map<string, Promise<void>>();
 let assessmentSaveTimer: number | undefined;
@@ -268,6 +330,28 @@ function showMessage(id: string, message: string): void {
   element.hidden = message.length === 0;
 }
 
+const fieldErrorPairs = [
+  ["login-email", "login-email-error"],
+  ["login-password", "login-password-error"],
+  ["register-name", "register-name-error"],
+  ["register-email", "register-email-error"],
+  ["register-password", "register-password-error"],
+  ["register-age", "register-age-error"],
+  ["register-consent", "register-consent-error"],
+] as const;
+
+function setFieldError(inputId: string, errorId: string, message: string): void {
+  const input = byId<HTMLInputElement>(inputId);
+  const error = byId<HTMLElement>(errorId);
+  input.setAttribute("aria-invalid", String(Boolean(message)));
+  error.textContent = message;
+  error.hidden = !message;
+}
+
+function clearFieldErrors(): void {
+  for (const [inputId, errorId] of fieldErrorPairs) setFieldError(inputId, errorId, "");
+}
+
 function clearMessages(): void {
   for (const id of [
     "login-message",
@@ -276,6 +360,7 @@ function clearMessages(): void {
   ]) {
     showMessage(id, "");
   }
+  clearFieldErrors();
 }
 
 function setMode(mode: "login" | "register"): void {
@@ -285,6 +370,7 @@ function setMode(mode: "login" | "register"): void {
   privacyNote.hidden = false;
   authShell?.classList.remove("auth-shell--dashboard");
   authPanel?.classList.remove("auth-panel--dashboard");
+  authShell?.classList.toggle("auth-shell--register", mode === "register");
   loginView.hidden = mode !== "login";
   registerView.hidden = mode !== "register";
   loginModeButton.classList.toggle("is-active", mode === "login");
@@ -293,7 +379,7 @@ function setMode(mode: "login" | "register"): void {
   registerModeButton.setAttribute("aria-pressed", String(mode === "register"));
   loginModeButton.disabled = false;
   registerModeButton.disabled = false;
-  authTitle.textContent = mode === "login" ? "Vuelve a conectar." : "Crea tu cuenta.";
+  authTitle.textContent = mode === "login" ? "Vuelve a conectar." : "Crea tu cuenta";
   authDescription.textContent =
     mode === "login"
       ? "Inicia sesión para continuar tu itinerario."
@@ -304,6 +390,13 @@ function setMode(mode: "login" | "register"): void {
 function setRegistrationStep(step: 1 | 2): void {
   stepOneForm.hidden = step !== 1;
   stepTwoForm.hidden = step !== 2;
+  if (authShell?.classList.contains("auth-shell--register")) {
+    authTitle.textContent = step === 1 ? "Crea tu cuenta" : "Completa tu perfil";
+    authDescription.textContent =
+      step === 1
+        ? "Solo necesitamos unos datos para empezar."
+        : "Indica tu edad y revisa cómo se usarán tus datos para adaptar el itinerario.";
+  }
   stepLabel.textContent = `Paso ${step} de 2`;
   stepName.textContent = step === 1 ? "Tus datos" : "Edad y privacidad";
   stepProgress.setAttribute("aria-label", `Paso ${step} de 2`);
@@ -312,16 +405,6 @@ function setRegistrationStep(step: 1 | 2): void {
   clearMessages();
   const focusTarget = step === 1 ? "register-name" : "register-age";
   window.setTimeout(() => byId<HTMLInputElement>(focusTarget).focus(), 0);
-}
-
-function updateEmploymentOption(): void {
-  ageInput.setCustomValidity("");
-  const value = ageInput.value;
-  const age = value === "" ? null : Number(value);
-  const isAdult = age !== null && Number.isInteger(age) && age >= 18 && age <= 120;
-  employmentOption.hidden = !isAdult;
-  employmentAgeNote.hidden = isAdult;
-  if (!isAdult) employmentInput.checked = false;
 }
 
 async function postAuth(path: "login" | "register", payload: unknown): Promise<AuthResponse> {
@@ -383,16 +466,18 @@ function showSuccess(result: AuthResponse, created: boolean): void {
   registerModeButton.disabled = true;
   authTitle.textContent = created ? "Cuenta creada" : "Sesión iniciada";
   authDescription.textContent = "";
-  const firstName = result.usuario.nombreCompleto.trim().split(/\s+/)[0] || "";
-  dashboardTitle.textContent = firstName ? `Hola, ${firstName}.` : "Hola.";
+  dashboardTitle.textContent = "Elige tu próximo aprendizaje";
   dashboardTitle.tabIndex = -1;
   dashboardCopy.textContent = created
-    ? "Tu cuenta está lista. Explora los cursos y elige por dónde empezar."
-    : "Explora cursos nuevos y continúa con los que ya has empezado.";
+    ? "Tu cuenta está lista. Elige un curso para empezar."
+    : "Explora el catálogo y continúa tu aprendizaje a tu ritmo.";
   activeCourseTab = "available";
   if (currentPage !== "curso") courseSearch.value = "";
   selectCourseTab("available", false);
-  if (currentPage === "cursos") void loadCourses();
+  if (currentPage === "cursos") {
+    void loadCourses();
+    void updateDashboardSummary();
+  }
   if (currentPage === "curso") void restoreSelectedCourse();
   dashboardTitle.focus();
 }
@@ -407,6 +492,7 @@ function selectCourseTab(tab: CourseTab, reload = true): void {
   }
 
   const enrolled = tab === "enrolled";
+  courseFilters.hidden = enrolled;
   coursePanel.setAttribute("aria-labelledby", enrolled ? "tab-enrolled" : "tab-available");
   courseSectionTitle.textContent = enrolled
     ? "Sigue con lo que estás aprendiendo."
@@ -437,6 +523,22 @@ function renderEmptyState(query: string): void {
   if (query) {
     title.textContent = "No encontramos cursos.";
     copy.textContent = `Prueba otra búsqueda para «${query}».`;
+  } else if (selectedCourseCategory || courseLevel.value) {
+    title.textContent = "No hay cursos con estos filtros.";
+    copy.textContent = "Prueba otra categoría o nivel, o limpia los filtros para ver todo el catálogo.";
+    const clear = document.createElement("button");
+    clear.type = "button";
+    clear.className = "text-button course-empty__action";
+    clear.textContent = "Limpiar filtros";
+    clear.addEventListener("click", () => {
+      selectedCourseCategory = "";
+      courseLevel.value = "";
+      courseSearch.value = "";
+      void loadCourses();
+    });
+    empty.append(title, copy, clear);
+    courseList.append(empty);
+    return;
   } else if (activeCourseTab === "enrolled") {
     title.textContent = "Aún no tienes cursos inscritos.";
     copy.textContent = "Explora el catálogo y encontrarás aquí los cursos que elijas.";
@@ -449,8 +551,19 @@ function renderEmptyState(query: string): void {
     courseList.append(empty);
     return;
   } else {
-    title.textContent = "Todavía no hay cursos disponibles.";
-    copy.textContent = "Cuando se añadan cursos al catálogo, aparecerán aquí.";
+    title.textContent = "Aún no hay cursos disponibles.";
+    copy.textContent = "El catálogo está vacío en este momento; no hay cursos ocultos.";
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "button button--primary course-empty__retry";
+    retry.textContent = "Volver a intentarlo";
+    retry.addEventListener("click", () => {
+      courseCache.available = null;
+      void loadCourses();
+    });
+    empty.append(title, copy, retry);
+    courseList.append(empty);
+    return;
   }
 
   empty.append(title, copy);
@@ -461,13 +574,26 @@ function renderCourse(course: Course): HTMLElement {
   const card = document.createElement("article");
   card.className = "course-card";
 
+  const cover = document.createElement("div");
+  cover.className = "course-card__cover";
+  if (course.portadaUrl && course.portadaUrl.startsWith("/") && !course.portadaUrl.startsWith("//")) {
+    const image = document.createElement("img");
+    image.src = course.portadaUrl;
+    image.alt = "";
+    image.loading = "lazy";
+    cover.append(image);
+  } else {
+    cover.classList.add("course-card__cover--empty");
+    cover.setAttribute("aria-hidden", "true");
+  }
+
   const top = document.createElement("div");
   top.className = "course-card__top";
   const badge = document.createElement("span");
   badge.className = "course-badge";
-  badge.textContent = activeCourseTab === "enrolled"
+  badge.textContent = course.categoria || (activeCourseTab === "enrolled"
     ? course.estado === "finalizado" ? "Finalizado" : "En curso"
-    : "Disponible";
+    : "Disponible");
   top.append(badge);
 
   const title = document.createElement("h4");
@@ -480,16 +606,22 @@ function renderCourse(course: Course): HTMLElement {
 
   const meta = document.createElement("p");
   meta.className = "course-card__meta";
-  meta.textContent = `${course.modulos} ${course.modulos === 1 ? "módulo" : "módulos"} · ${course.videos} ${course.videos === 1 ? "vídeo" : "vídeos"}`;
+  meta.textContent = [
+    course.nivel,
+    `${course.modulos} ${course.modulos === 1 ? "módulo" : "módulos"}`,
+    course.videos ? `${course.videos} ${course.videos === 1 ? "vídeo" : "vídeos"}` : "",
+  ].filter(Boolean).join(" · ");
 
-  card.append(top, title, description, meta);
+  const details = document.createElement("div");
+  details.className = "course-card__details";
+  details.append(top, title, description, meta);
   const completedCourse = activeCourseTab === "enrolled" && (course.cursoSuperado === true || course.estado === "finalizado");
   if (completedCourse) {
     const completed = document.createElement("p");
     completed.className = "course-completed";
     completed.setAttribute("role", "status");
     completed.textContent = "✓ Curso completo";
-    card.append(completed);
+    details.append(completed);
   } else if (activeCourseTab === "enrolled") {
     const percent = Math.max(0, Math.min(100, course.progreso ?? 0));
     const progress = document.createElement("div");
@@ -512,29 +644,26 @@ function renderCourse(course: Course): HTMLElement {
     fill.style.width = `${percent}%`;
     track.append(fill);
     progress.append(progressHeading, track);
-    card.append(progress);
+    details.append(progress);
   }
   if (activeCourseTab === "enrolled") {
     const open = document.createElement("button");
     open.type = "button";
     open.className = "button button--primary course-card__action";
-    const canOpenItinerary = completedCourse || course.evaluacionInicialCompletada;
-    open.textContent = canOpenItinerary ? "Ver mi itinerario" : "Completar examen inicial";
-    open.setAttribute("aria-label", `${canOpenItinerary ? "Ver mi itinerario" : "Completar examen inicial"} de ${course.titulo}`);
-    open.addEventListener("click", () => goToCourse(
-      course,
-      canOpenItinerary ? "itinerary" : "assessment",
-    ));
-    card.append(open);
+    open.textContent = "Ver curso";
+    open.setAttribute("aria-label", `Ver el curso ${course.titulo}`);
+    open.addEventListener("click", () => goToCourse(course, "detail"));
+    details.append(open);
   } else {
     const enroll = document.createElement("button");
     enroll.type = "button";
     enroll.className = "button button--primary course-card__action";
-    enroll.textContent = "Inscribirme";
-    enroll.setAttribute("aria-label", `Inscribirme en ${course.titulo}`);
-    enroll.addEventListener("click", () => void enrollInCourse(course, enroll));
-    card.append(enroll);
+    enroll.textContent = "Ver curso";
+    enroll.setAttribute("aria-label", `Ver el curso ${course.titulo}`);
+    enroll.addEventListener("click", () => goToCourse(course, "detail"));
+    details.append(enroll);
   }
+  card.append(cover, details);
   return card;
 }
 
@@ -556,7 +685,7 @@ function renderAssessmentQuestion(): void {
   const total = activeAssessment.preguntas.length;
   const current = activeAssessmentQuestionIndex + 1;
   const percent = Math.round((current / total) * 100);
-  assessmentStepLabel.textContent = `${activeAssessmentKind === "final" ? "Pregunta" : "Contenido"} ${current} de ${total}`;
+  assessmentStepLabel.textContent = `Pregunta ${current} de ${total}`;
   assessmentStepPercent.textContent = `${percent}%`;
   assessmentProgressTrack.setAttribute("aria-valuenow", String(percent));
   assessmentProgressFill.style.width = `${percent}%`;
@@ -568,6 +697,9 @@ function renderAssessmentQuestion(): void {
   assessmentHostMessage.textContent = activeAssessmentKind === "final"
     ? `${question.contenidoTitulo}. Cuéntame con tus palabras: ${question.enunciado}`
     : question.enunciado;
+  const transcriptCopy = assessmentTranscript.querySelector("p");
+  if (transcriptCopy) transcriptCopy.textContent = question.enunciado;
+  assessmentTranscript.hidden = false;
   assessmentReadQuestion.disabled = false;
   assessmentRetry.hidden = true;
 
@@ -687,11 +819,22 @@ function renderAssessmentQuestion(): void {
   responseActions.append(voiceButton, writeToggle);
   card.append(responseActions, voiceHelp, responseLabel, textarea);
   assessmentQuestion.append(card);
+  if (activeAssessmentKind === "inicial" && assessmentInputPreference === "texto") {
+    setWrittenMode(true);
+  }
   assessmentPrevious.disabled = activeAssessmentQuestionIndex === 0;
   assessmentNext.disabled = false;
   assessmentNext.removeAttribute("aria-busy");
   assessmentNext.textContent = current === total ? (activeAssessmentKind === "final" ? "Finalizar examen" : "Preparar mi itinerario") : "Siguiente";
-  window.setTimeout(() => assessmentReadQuestion.focus(), 0);
+  window.scrollTo(0, 0);
+  window.setTimeout(() => assessmentReadQuestion.focus({ preventScroll: true }), 0);
+}
+
+function focusAssessmentCompletion(): void {
+  const title = byId<HTMLHeadingElement>("assessment-complete-title");
+  title.tabIndex = -1;
+  title.focus({ preventScroll: true });
+  window.scrollTo(0, 0);
 }
 
 function scheduleAssessmentAnswerSave(question: InitialAssessmentQuestion): void {
@@ -774,6 +917,7 @@ function startAssessmentVoiceResponse(
     setAssessmentVoiceButtonLabel(button, "Responder hablando");
     assessmentMessage.textContent = "Dictado detenido. Revisa la respuesta o continúa por escrito.";
     assessmentMessage.setAttribute("role", "status");
+    openWrittenMode();
     return;
   }
   const speechWindow = window as unknown as {
@@ -818,6 +962,7 @@ function startAssessmentVoiceResponse(
     textarea.value = [existing, transcript].filter(Boolean).join(" ");
     question.respuesta = textarea.value;
     question.canal = "voz";
+    openWrittenMode();
     scheduleAssessmentAnswerSave(question);
     assessmentHostState.textContent = "Respuesta recibida; revísala antes de continuar";
     assessmentMessage.textContent = "Respuesta transcrita. Revísala antes de continuar.";
@@ -844,6 +989,7 @@ function startAssessmentVoiceResponse(
     assessmentMessage.textContent = messages[event.error ?? ""] ??
       "No se pudo transcribir la voz. Revisa los permisos del micrófono o responde por escrito.";
     assessmentMessage.setAttribute("role", "alert");
+    openWrittenMode();
   };
   recognition.onend = () => {
     if (activeVoiceRecognition === recognition) activeVoiceRecognition = null;
@@ -864,20 +1010,29 @@ function startAssessmentVoiceResponse(
       ? "El navegador no ha permitido usar el micrófono. Revisa los permisos de este sitio o responde por escrito."
       : "No se pudo iniciar el dictado en este dispositivo. Puedes volver a intentarlo o responder por escrito.";
     assessmentMessage.setAttribute("role", "alert");
+    openWrittenMode();
   }
 }
 
 async function openInitialAssessment(course: Course): Promise<void> {
   activeAssessmentKind = "inicial";
   stopAssessmentSpeech();
-  setAssessmentMascotState("pensando");
-  assessmentHostMessage.textContent = "Estoy preparando las preguntas de este curso. Enseguida empezamos.";
   if (!accessToken) return;
   activeAssessmentCourse = course;
+  courseHeaderContext.textContent = course.titulo;
+  window.scrollTo(0, 0);
   activeAssessment = null;
   byId<HTMLElement>("assessment-kicker").textContent = "ANTES DE EMPEZAR";
-  byId<HTMLHeadingElement>("assessment-title").textContent = "Empecemos por lo que ya sabes.";
-  byId<HTMLElement>("assessment-intro").textContent = "La mascota te hará una pregunta cada vez. Respóndele hablando o abre la escritura con el botón; si no lo sabes, puedes dejarla en blanco. Es un diagnóstico, no una nota.";
+  byId<HTMLElement>("assessment-view").setAttribute("aria-labelledby", "assessment-intro-title");
+  assessmentIntroTitle.textContent = "Diagnóstico inicial";
+  assessmentIntroKicker.textContent = "ANTES DE EMPEZAR";
+  assessmentIntroCopy.textContent = "Conversaremos brevemente para conocer tu nivel y preparar un recorrido de aprendizaje a tu medida.";
+  assessmentIntroNote.innerHTML = '<span aria-hidden="true">ⓘ</span> No es una nota y no afecta al resultado final.';
+  assessmentIntroPrivacy.textContent = "El dictado lo procesa tu navegador. Podrás revisar y editar cada respuesta antes de continuar.";
+  assessmentStartVoice.hidden = false;
+  assessmentStartText.hidden = false;
+  assessmentStartFinal.hidden = true;
+  assessmentInputPreference = "voz";
   assessmentOrderCopy.hidden = false;
   assessmentViewItinerary.textContent = "Ver mi itinerario";
   byId<HTMLElement>("assessment-final-feedback").hidden = true;
@@ -885,18 +1040,48 @@ async function openInitialAssessment(course: Course): Promise<void> {
   pendingAssessmentAnswers.clear();
   if (courseTabBar) courseTabBar.hidden = true;
   coursePanel.hidden = true;
+  courseDetailView.hidden = true;
   itineraryView.hidden = true;
   assessmentView.hidden = false;
-  assessmentActive.hidden = false;
+  assessmentIntroScreen.hidden = false;
+  assessmentActive.hidden = true;
   assessmentComplete.hidden = true;
+  assessmentResultRoute.hidden = true;
+  assessmentResultRouteModules.replaceChildren();
   assessmentCourseTitle.textContent = course.titulo;
   assessmentQuestion.replaceChildren();
-  assessmentMessage.textContent = "Cargando el examen inicial…";
+  assessmentMessage.textContent = "";
+  assessmentMessage.removeAttribute("role");
+  assessmentRetry.hidden = true;
+  assessmentNext.disabled = true;
+  assessmentPrevious.disabled = true;
+  assessmentStartVoice.disabled = false;
+  assessmentStartText.disabled = false;
+  assessmentStartFinal.disabled = false;
+  setAssessmentMascotState("reposo");
+}
+
+async function startInitialAssessment(): Promise<void> {
+  const course = activeAssessmentCourse;
+  if (!course || !accessToken) return;
+  assessmentIntroScreen.hidden = true;
+  assessmentActive.hidden = false;
+  assessmentComplete.hidden = true;
+  byId<HTMLElement>("assessment-view").setAttribute("aria-labelledby", "assessment-title");
+  byId<HTMLElement>("assessment-kicker").textContent = "EVALUACIÓN INICIAL";
+  byId<HTMLHeadingElement>("assessment-title").textContent = "Conversemos para conocerte mejor.";
+  byId<HTMLElement>("assessment-intro").textContent = "Responde con tus palabras. Puedes usar el dictado del navegador o escribir; el diagnóstico no es una nota.";
+  assessmentQuestion.replaceChildren();
+  assessmentTranscript.hidden = true;
+  assessmentMessage.textContent = "Cargando las preguntas de este curso…";
   assessmentMessage.setAttribute("role", "status");
   assessmentRetry.hidden = true;
   assessmentNext.disabled = true;
   assessmentPrevious.disabled = true;
-
+  assessmentStartVoice.disabled = true;
+  assessmentStartText.disabled = true;
+  setAssessmentMascotState("pensando");
+  assessmentHostMessage.textContent = "Estoy preparando las preguntas de este curso. Enseguida empezamos.";
   try {
     const response = await fetch(`/api/courses/${encodeURIComponent(course.id)}/initial-assessment/start`, {
       method: "POST",
@@ -914,7 +1099,8 @@ async function openInitialAssessment(course: Course): Promise<void> {
     activeAssessment = result;
     activeAssessmentQuestionIndex = 0;
     assessmentMessage.textContent = "";
-    assessmentHostMessage.textContent = "¡Ya tengo tus preguntas! Iremos paso a paso; tus respuestas me ayudarán a encontrar el mejor punto de partida.";
+    assessmentMessage.removeAttribute("role");
+    assessmentHostMessage.textContent = "Iremos paso a paso; tus respuestas me ayudarán a encontrar el mejor punto de partida.";
     assessmentNext.disabled = false;
     renderAssessmentQuestion();
   } catch (error) {
@@ -924,12 +1110,17 @@ async function openInitialAssessment(course: Course): Promise<void> {
     assessmentMessage.setAttribute("role", "alert");
     assessmentRetry.hidden = false;
     assessmentNext.disabled = true;
+  } finally {
+    assessmentStartVoice.disabled = false;
+    assessmentStartText.disabled = false;
   }
 }
 
 async function openFinalAssessment(course: Course): Promise<void> {
   if (!accessToken) return;
   activeAssessmentCourse = course;
+  courseHeaderContext.textContent = course.titulo;
+  window.scrollTo(0, 0);
   activeAssessmentKind = "final";
   activeAssessment = null;
   activeAssessmentQuestionIndex = 0;
@@ -937,20 +1128,54 @@ async function openFinalAssessment(course: Course): Promise<void> {
   stopAssessmentSpeech();
   if (courseTabBar) courseTabBar.hidden = true;
   coursePanel.hidden = true;
+  courseDetailView.hidden = true;
   itineraryView.hidden = true;
   assessmentView.hidden = false;
-  assessmentActive.hidden = false;
+  assessmentIntroScreen.hidden = false;
+  assessmentActive.hidden = true;
   assessmentComplete.hidden = true;
-  byId<HTMLElement>("assessment-kicker").textContent = "ÚLTIMO PASO";
-  byId<HTMLHeadingElement>("assessment-title").textContent = "Cuéntame lo que has aprendido.";
-  byId<HTMLElement>("assessment-intro").textContent = "La mascota te hará preguntas sobre todo el recorrido. Responde hablando o abre la escritura con el botón; puedes dejar en blanco lo que no sepas. Para superar el curso necesitas al menos un 70%.";
+  assessmentResultRoute.hidden = true;
+  byId<HTMLElement>("assessment-view").setAttribute("aria-labelledby", "assessment-intro-title");
+  assessmentIntroKicker.textContent = "ÚLTIMO PASO";
+  assessmentIntroTitle.textContent = "Cuéntame lo que has aprendido.";
+  assessmentIntroCopy.textContent = "Responde a unas preguntas abiertas sobre tu recorrido. Puedes usar el dictado del navegador o escribir.";
+  assessmentIntroNote.innerHTML = '<span aria-hidden="true">ⓘ</span> Necesitas al menos un 70% para superar el curso.';
+  assessmentIntroPrivacy.textContent = "Revisa cada respuesta transcrita antes de continuar. Puedes dejar en blanco lo que no sepas.";
+  assessmentStartVoice.hidden = true;
+  assessmentStartText.hidden = true;
+  assessmentStartFinal.hidden = false;
+  assessmentStartFinal.disabled = false;
+  assessmentStartFinal.parentElement?.setAttribute("aria-label", "Empezar la evaluación final");
   assessmentCourseTitle.textContent = course.titulo;
   assessmentQuestion.replaceChildren();
-  assessmentMessage.textContent = "Preparando el examen final…";
+  assessmentMessage.textContent = "";
+  assessmentMessage.removeAttribute("role");
+  assessmentRetry.hidden = true;
+  assessmentNext.disabled = true;
+  assessmentPrevious.disabled = true;
+  setAssessmentMascotState("reposo");
+}
+
+async function startFinalAssessment(): Promise<void> {
+  const course = activeAssessmentCourse;
+  if (!course || !accessToken) return;
+  assessmentIntroScreen.hidden = true;
+  assessmentActive.hidden = false;
+  assessmentComplete.hidden = true;
+  byId<HTMLElement>("assessment-view").setAttribute("aria-labelledby", "assessment-title");
+  byId<HTMLElement>("assessment-kicker").textContent = "EVALUACIÓN FINAL";
+  byId<HTMLHeadingElement>("assessment-title").textContent = "Cuéntame lo que has aprendido.";
+  byId<HTMLElement>("assessment-intro").textContent = "Responde hablando con el dictado del navegador o por escrito. Para superar el curso necesitas al menos un 70%.";
+  assessmentCourseTitle.textContent = course.titulo;
+  assessmentQuestion.replaceChildren();
+  assessmentMessage.textContent = "Preparando la evaluación final…";
   assessmentMessage.setAttribute("role", "status");
   assessmentRetry.hidden = true;
   assessmentNext.disabled = true;
   assessmentPrevious.disabled = true;
+  assessmentStartFinal.disabled = true;
+  setAssessmentMascotState("pensando");
+  assessmentHostMessage.textContent = "Voy a preparar unas preguntas abiertas sobre lo que has aprendido.";
   try {
     const response = await fetch(`/api/courses/${encodeURIComponent(course.id)}/final-assessment/start`, {
       method: "POST", headers: { Authorization: `Bearer ${accessToken}` },
@@ -965,6 +1190,7 @@ async function openFinalAssessment(course: Course): Promise<void> {
     if (!response.ok) throw new Error(result.error ?? "No se pudo cargar el examen final.");
     activeAssessment = result;
     assessmentMessage.textContent = "";
+    assessmentMessage.removeAttribute("role");
     assessmentHostMessage.textContent = "¡Enhorabuena por llegar hasta aquí! Vamos a repasar juntos lo que has aprendido.";
     assessmentNext.disabled = false;
     renderAssessmentQuestion();
@@ -975,6 +1201,49 @@ async function openFinalAssessment(course: Course): Promise<void> {
     assessmentMessage.setAttribute("role", "alert");
     assessmentRetry.hidden = false;
     assessmentNext.disabled = true;
+  } finally {
+    assessmentStartFinal.disabled = false;
+  }
+}
+
+async function renderAssessmentResultRoute(courseId: string): Promise<void> {
+  assessmentResultRoute.hidden = true;
+  assessmentResultRouteModules.replaceChildren();
+  try {
+    const response = await fetch(`/api/courses/${encodeURIComponent(courseId)}/itinerary`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (response.status === 401) { expireSession(); return; }
+    if (!response.ok) return;
+    const itinerary = (await response.json()) as ItineraryResponse;
+    const modules = itinerary.modulos ?? [];
+    if (modules.length === 0) return;
+    const complete = modules.map((module) => {
+      const steps = [...module.contenidos, ...module.evaluaciones];
+      return steps.length > 0 && steps.every((step) => step.estado === "completado" || step.estado === "saltado");
+    });
+    const completedCount = complete.filter(Boolean).length;
+    const nextIndex = complete.findIndex((isComplete) => !isComplete);
+    assessmentResultRouteSummary.textContent = `${completedCount} de ${modules.length} módulos ya puedes consultar`;
+    assessmentResultRouteNext.textContent = nextIndex >= 0
+      ? `Siguiente módulo: ${modules[nextIndex].titulo}`
+      : "Ya conoces todos los módulos. Puedes volver a consultar cualquier contenido.";
+    modules.forEach((module, index) => {
+      if (!complete[index]) return;
+      const item = document.createElement("li");
+      item.className = "assessment-result-route__module";
+      const marker = document.createElement("span");
+      marker.className = "assessment-result-route__marker";
+      marker.setAttribute("aria-hidden", "true");
+      marker.textContent = "✓";
+      const title = document.createElement("span");
+      title.textContent = module.titulo;
+      item.append(marker, title);
+      assessmentResultRouteModules.append(item);
+    });
+    assessmentResultRoute.hidden = false;
+  } catch {
+    // El resultado del diagnóstico ya está guardado; el itinerario se puede abrir desde el botón principal.
   }
 }
 
@@ -1049,8 +1318,10 @@ async function advanceInitialAssessment(): Promise<void> {
     assessmentActive.hidden = true;
     assessmentComplete.hidden = false;
     assessmentCompleteMessage.textContent = "¡Listo! Ya he analizado tus respuestas y he preparado tu recorrido.";
+    await renderAssessmentResultRoute(activeAssessmentCourse.id);
+    byId<HTMLElement>("assessment-view").setAttribute("aria-labelledby", "assessment-complete-title");
     setAssessmentMascotState("reposo");
-    assessmentViewItinerary.focus();
+    focusAssessmentCompletion();
   } catch (error) {
     setAssessmentMascotState("reposo");
     assessmentHostMessage.textContent = "Tus respuestas están guardadas. No he podido preparar el recorrido todavía; puedes volver a intentarlo.";
@@ -1088,6 +1359,7 @@ async function submitFinalAssessment(): Promise<void> {
     assessmentActive.hidden = true;
     assessmentComplete.hidden = false;
     byId<HTMLElement>("assessment-complete-kicker").textContent = passed ? "CURSO SUPERADO" : "RESULTADO DEL EXAMEN";
+    byId<HTMLElement>("assessment-view").setAttribute("aria-labelledby", "assessment-complete-title");
     byId<HTMLElement>("assessment-complete-mark").textContent = passed ? "✓" : "↻";
     byId<HTMLElement>("assessment-complete-title").textContent = passed ? "¡Curso superado!" : "Aún te queda un paso.";
     assessmentCompleteMessage.textContent = passed
@@ -1130,7 +1402,7 @@ async function submitFinalAssessment(): Promise<void> {
     assessmentMasteredWrap.hidden = true;
     assessmentViewItinerary.textContent = "Volver al itinerario";
     setAssessmentMascotState("reposo");
-    assessmentViewItinerary.focus();
+    focusAssessmentCompletion();
   } catch (error) {
     setAssessmentMascotState("reposo");
     assessmentHostMessage.textContent = "Tus respuestas siguen guardadas. No he podido revisarlas ahora; puedes volver a intentarlo.";
@@ -1169,11 +1441,20 @@ async function closeAssessment(): Promise<void> {
 
 function renderItinerary(modules: ItineraryModule[], courseId: string, finalExam?: ItineraryResponse["examenFinal"]): void {
   itineraryTree.replaceChildren();
-  let total = 0;
-  let completed = 0;
-  for (const module of modules) {
-    const section = document.createElement("section");
-    section.className = "itinerary-module";
+  const isModuleComplete = (module: ItineraryModule): boolean => {
+    const steps = [...module.contenidos, ...module.evaluaciones];
+    return steps.length > 0 && steps.every((item) => item.estado === "completado" || item.estado === "saltado");
+  };
+  const currentModuleIndex = modules.findIndex((module) =>
+    [...module.contenidos, ...module.evaluaciones].some((item) => item.estado !== "completado" && item.estado !== "saltado"));
+  for (const [moduleIndex, module] of modules.entries()) {
+    const section = document.createElement("details");
+    const moduleIsComplete = isModuleComplete(module);
+    const moduleIsCurrent = moduleIndex === currentModuleIndex;
+    section.className = `itinerary-module${moduleIsCurrent ? " is-current" : moduleIsComplete ? " is-complete" : ""}`;
+    section.open = false;
+    const summary = document.createElement("summary");
+    summary.className = "itinerary-module__summary";
     const heading = document.createElement("div");
     heading.className = "itinerary-module__heading";
     const number = document.createElement("span");
@@ -1188,10 +1469,18 @@ function renderItinerary(modules: ItineraryModule[], courseId: string, finalExam
       ...module.evaluaciones,
     ];
     const moduleDone = moduleSteps.filter((item) => item.estado === "completado" || item.estado === "saltado").length;
-    count.textContent = `${moduleDone} de ${moduleSteps.length} pasos completados`;
+    count.textContent = `${moduleDone} de ${moduleSteps.length} pasos`;
     titleGroup.append(title, count);
     heading.append(number, titleGroup);
-    section.append(heading);
+    const state = document.createElement("span");
+    state.className = "itinerary-module__state";
+    state.textContent = moduleIsComplete ? "Consultable" : moduleIsCurrent ? "En curso" : "Pendiente";
+    const disclosure = document.createElement("span");
+    disclosure.className = "itinerary-module__disclosure";
+    disclosure.setAttribute("aria-hidden", "true");
+    disclosure.textContent = "⌄";
+    summary.append(heading, state, disclosure);
+    section.append(summary);
     if (module.descripcion) {
       const description = document.createElement("p");
       description.className = "itinerary-module__description";
@@ -1207,9 +1496,7 @@ function renderItinerary(modules: ItineraryModule[], courseId: string, finalExam
       const list = document.createElement("ol");
       list.className = "itinerary-lessons";
       const appendEvaluation = (evaluation: ItineraryModule["evaluaciones"][number]) => {
-        total += 1;
         const isDone = evaluation.estado === "completado";
-        if (isDone) completed += 1;
         const row = document.createElement("li");
         row.className = `itinerary-lesson itinerary-lesson--test${isDone ? " is-complete" : evaluation.estado === "en_curso" ? " is-current" : ""}`;
         const marker = document.createElement("span");
@@ -1231,9 +1518,7 @@ function renderItinerary(modules: ItineraryModule[], courseId: string, finalExam
         list.append(row);
       };
       for (const item of module.contenidos) {
-        total += 1;
         const isDone = item.estado === "completado" || item.estado === "saltado";
-        if (isDone) completed += 1;
         const row = document.createElement("li");
         row.className = `itinerary-lesson${isDone ? " is-complete" : item.estado === "en_curso" ? " is-current" : ""}`;
         const marker = document.createElement("span");
@@ -1288,12 +1573,13 @@ function renderItinerary(modules: ItineraryModule[], courseId: string, finalExam
     }
     itineraryTree.append(section);
   }
-  const percent = total ? Math.round((completed / total) * 100) : 0;
+  const completedModules = modules.filter(isModuleComplete).length;
+  const percent = modules.length ? Math.round((completedModules / modules.length) * 100) : 0;
   itinerarySummary.replaceChildren();
   const value = document.createElement("strong");
-  value.textContent = `${percent}%`;
+  value.textContent = `${completedModules} de ${modules.length}`;
   const copy = document.createElement("span");
-  copy.textContent = `${completed} de ${total} contenidos completados`;
+  copy.textContent = "módulos completados";
   const track = document.createElement("div");
   track.className = "itinerary-summary__track";
   track.setAttribute("role", "progressbar");
@@ -1305,28 +1591,286 @@ function renderItinerary(modules: ItineraryModule[], courseId: string, finalExam
   fill.style.width = `${percent}%`;
   track.append(fill);
   itinerarySummary.append(value, copy, track);
-  if (finalExam?.id) {
-    const section = document.createElement("section");
-    section.className = "itinerary-module itinerary-final-exam";
-    const title = document.createElement("h4");
-    title.textContent = finalExam.superado ? "Curso superado" : "Examen final del curso";
-    const copy = document.createElement("p");
-    copy.className = "itinerary-module__description";
-    copy.textContent = finalExam.superado
-      ? "Has superado el curso. Puedes seguir viendo todos los contenidos y tests."
-      : finalExam.disponible
-        ? "Ya completaste todo el itinerario. Habla con tu tutor IA para demostrar lo aprendido."
-        : "Completa todos los vídeos y sus tests para desbloquear el examen final.";
-    section.append(title, copy);
+  renderItineraryCurrentPanel(currentModuleIndex >= 0 ? modules[currentModuleIndex] : null, courseId, finalExam);
+}
+
+function renderItineraryCurrentPanel(
+  module: ItineraryModule | null,
+  courseId: string,
+  finalExam?: ItineraryResponse["examenFinal"],
+): void {
+  itineraryCurrentPanel.replaceChildren();
+  const panel = document.createElement("section");
+  panel.className = "itinerary-current-card";
+  const kicker = document.createElement("p");
+  kicker.className = "section-kicker";
+  const title = document.createElement("h4");
+  const description = document.createElement("p");
+  description.className = "itinerary-current-card__description";
+  panel.append(kicker, title, description);
+
+  if (module) {
+    kicker.textContent = "MÓDULO ACTUAL";
+    title.textContent = module.titulo;
+    description.textContent = module.descripcion ?? "Continúa con los contenidos y actividades de este módulo.";
+    const pendingTest = module.evaluaciones.find((item) => item.estado !== "completado" && item.contenidoId);
+    const nextContent = module.contenidos.find((item) =>
+      item.tipo === "video" && item.estado !== "completado" && item.estado !== "saltado") ??
+      (pendingTest ? module.contenidos.find((item) => item.id === pendingTest.contenidoId) : undefined) ??
+      module.contenidos.find((item) => item.tipo === "video");
+    if (nextContent) {
+      const lessonUrl = new URL("/leccion.html", window.location.origin);
+      lessonUrl.searchParams.set("curso", courseId);
+      lessonUrl.searchParams.set("contenido", nextContent.id);
+      const action = document.createElement("a");
+      action.className = "button button--primary itinerary-current-card__action";
+      action.href = `${lessonUrl.pathname}${lessonUrl.search}`;
+      action.textContent = `Continuar con ${module.titulo}`;
+      panel.append(action);
+
+      const lessonLink = document.createElement("a");
+      lessonLink.className = "itinerary-current-item";
+      lessonLink.href = `${lessonUrl.pathname}${lessonUrl.search}`;
+      lessonLink.innerHTML = '<span class="itinerary-current-item__icon" aria-hidden="true">▶</span>';
+      const lessonCopy = document.createElement("span");
+      lessonCopy.textContent = `Vídeo: ${nextContent.titulo}`;
+      const lessonArrow = document.createElement("span");
+      lessonArrow.className = "itinerary-current-item__arrow";
+      lessonArrow.setAttribute("aria-hidden", "true");
+      lessonArrow.textContent = "›";
+      lessonLink.append(lessonCopy, lessonArrow);
+      panel.append(lessonLink);
+
+      const relatedTest = module.evaluaciones.find((item) => item.contenidoId === nextContent.id);
+      if (relatedTest) {
+        const testUrl = new URL("/test.html", window.location.origin);
+        testUrl.searchParams.set("curso", courseId);
+        testUrl.searchParams.set("contenido", nextContent.id);
+        const testLink = document.createElement("a");
+        testLink.className = "itinerary-current-item";
+        testLink.href = `${testUrl.pathname}${testUrl.search}`;
+        testLink.innerHTML = '<span class="itinerary-current-item__icon itinerary-current-item__icon--test" aria-hidden="true">✓</span>';
+        const testCopy = document.createElement("span");
+        testCopy.textContent = relatedTest.titulo || "Test del vídeo · No oral";
+        const testArrow = document.createElement("span");
+        testArrow.className = "itinerary-current-item__arrow";
+        testArrow.setAttribute("aria-hidden", "true");
+        testArrow.textContent = "›";
+        testLink.append(testCopy, testArrow);
+        panel.append(testLink);
+      }
+    } else {
+      const empty = document.createElement("p");
+      empty.className = "itinerary-current-card__empty";
+      empty.textContent = "Este módulo todavía no tiene un vídeo disponible.";
+      panel.append(empty);
+    }
+  } else if (finalExam?.superado) {
+    kicker.textContent = "RECORRIDO COMPLETADO";
+    title.textContent = "Curso superado";
+    description.textContent = "Has completado el itinerario y la evaluación final. Puedes seguir consultando los vídeos y repasos.";
+  } else if (finalExam?.disponible) {
+    kicker.textContent = "SIGUIENTE PASO";
+    title.textContent = finalExam.titulo ?? "Evaluación oral final";
+    description.textContent = "Has completado todos los módulos. Responde a las preguntas abiertas para demostrar lo aprendido.";
     const action = document.createElement("button");
     action.type = "button";
-    action.className = "button button--primary";
-    action.textContent = finalExam.superado ? "Diploma (próximamente)" : "Hacer examen final";
-    if (finalExam.superado) action.setAttribute("aria-label", "El diploma del curso estará disponible próximamente");
-    action.disabled = finalExam.superado || !finalExam.disponible;
+    action.className = "button button--primary itinerary-current-card__action";
+    action.textContent = "Empezar evaluación oral final";
     action.addEventListener("click", () => { if (activeAssessmentCourse) void openFinalAssessment(activeAssessmentCourse); });
-    section.append(action);
-    itineraryTree.append(section);
+    panel.append(action);
+  } else {
+    kicker.textContent = "TU ITINERARIO";
+    title.textContent = "Aún no hay un módulo actual";
+    description.textContent = "Cuando haya contenidos disponibles, aparecerán aquí.";
+  }
+  itineraryCurrentPanel.append(panel);
+}
+
+type CourseDetailModuleRow = {
+  id: string; titulo: string; completado: boolean; actual: boolean; estado: string;
+};
+
+function renderCourseDetailModuleRows(modules: CourseDetailModuleRow[]): number {
+  courseDetailModules.replaceChildren();
+  courseDetailModuleCount.textContent = `${modules.length} en total`;
+  if (modules.length === 0) {
+    const empty = document.createElement("li");
+    empty.className = "course-detail-module-empty";
+    empty.textContent = "Este curso aún no tiene módulos disponibles.";
+    courseDetailModules.append(empty);
+    return 0;
+  }
+  let completed = 0;
+  for (const module of modules) {
+    const row = document.createElement("li");
+    row.className = `course-detail-module${module.completado ? " is-complete" : module.actual ? " is-current" : ""}`;
+    const marker = document.createElement("span");
+    marker.className = "course-detail-module__marker";
+    marker.setAttribute("aria-hidden", "true");
+    marker.textContent = module.completado ? "✓" : module.actual ? "▶" : "";
+    const title = document.createElement("span");
+    title.className = "course-detail-module__title";
+    title.textContent = module.titulo;
+    const state = document.createElement("span");
+    state.className = "course-detail-module__state";
+    state.textContent = module.estado;
+    row.append(marker, title, state);
+    courseDetailModules.append(row);
+    if (module.completado) completed++;
+  }
+  return completed;
+}
+
+function setCourseDetailProgress(completed: number, total: number): void {
+  const percent = total ? Math.round((completed / total) * 100) : 0;
+  courseDetailProgressValue.textContent = `${completed} de ${total} módulos completados`;
+  courseDetailProgressTrack.setAttribute("aria-valuenow", String(percent));
+  courseDetailProgressFill.style.width = `${percent}%`;
+}
+
+function setCourseDetailAction(label: string, action: () => void): void {
+  courseDetailAction.textContent = label;
+  courseDetailAction.disabled = false;
+  courseDetailAction.removeAttribute("aria-busy");
+  courseDetailAction.onclick = action;
+}
+
+async function openCourseDetail(course: Course): Promise<void> {
+  if (!accessToken) return;
+  activeAssessmentCourse = course;
+  courseHeaderContext.textContent = course.titulo;
+  window.scrollTo(0, 0);
+  coursePanel.hidden = true;
+  if (courseTabBar) courseTabBar.hidden = true;
+  itineraryView.hidden = true;
+  assessmentView.hidden = true;
+  courseDetailView.hidden = false;
+  courseDetailTitle.textContent = course.titulo;
+  courseDetailDescription.textContent = course.descripcion ?? "";
+  courseDetailDescription.hidden = !course.descripcion;
+  courseDetailMeta.textContent = [
+    course.nivel,
+    `${course.modulos} ${course.modulos === 1 ? "módulo" : "módulos"}`,
+    course.videos ? `${course.videos} ${course.videos === 1 ? "vídeo" : "vídeos"}` : "",
+  ].filter(Boolean).join(" · ");
+  courseDetailStatus.hidden = true;
+  courseDetailStatus.removeAttribute("role");
+  courseDetailProgress.hidden = true;
+  courseDetailFinalStatus.hidden = true;
+  courseDetailNextCopy.textContent = "";
+  courseDetailAction.textContent = "Cargando curso…";
+  courseDetailAction.disabled = true;
+  courseDetailAction.setAttribute("aria-busy", "true");
+  courseDetailModulesDisclosure.open = window.matchMedia("(min-width: 781px)").matches;
+
+  try {
+    const response = await fetch(`/api/courses/${encodeURIComponent(course.id)}/overview`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    const overview = (await response.json().catch(() => ({}))) as CourseOverviewResponse;
+    if (response.status === 401) { expireSession(); return; }
+    if (!response.ok) throw new Error(overview.error ?? "No se pudo cargar la información del curso.");
+
+    Object.assign(course, overview.curso);
+    course.evaluacionInicialCompletada = overview.diagnosticoInicialCompletado;
+    courseDetailTitle.textContent = overview.curso.titulo;
+    courseDetailDescription.textContent = overview.curso.descripcion ?? "";
+    courseDetailDescription.hidden = !overview.curso.descripcion;
+    courseDetailMeta.textContent = [
+      overview.curso.nivel,
+      `${overview.curso.modulos} ${overview.curso.modulos === 1 ? "módulo" : "módulos"}`,
+      overview.curso.videos ? `${overview.curso.videos} ${overview.curso.videos === 1 ? "vídeo" : "vídeos"}` : "",
+    ].filter(Boolean).join(" · ");
+    const enrolled = overview.curso.estado === "activo" || overview.curso.estado === "finalizado";
+    const initialRows = overview.modulos.map((module) => {
+      const complete = module.totalContenidos > 0 && module.contenidosCompletados >= module.totalContenidos;
+      return {
+        id: module.id, titulo: module.titulo, completado: complete, actual: false,
+        estado: !enrolled ? "Sin personalizar" : complete ? "Completado" : "Pendiente",
+      };
+    });
+    renderCourseDetailModuleRows(initialRows);
+
+    if (!enrolled) {
+      courseDetailState.textContent = "Aún no has empezado";
+      courseDetailState.className = "course-detail-state";
+      courseDetailNextCopy.textContent = "Realiza una evaluación inicial única para conocer tu punto de partida. No es una calificación.";
+      setCourseDetailAction("Empezar evaluación inicial", () => void enrollInCourse(course, courseDetailAction));
+      return;
+    }
+
+    if (!overview.diagnosticoInicialCompletado) {
+      courseDetailState.textContent = "Evaluación inicial pendiente";
+      courseDetailState.className = "course-detail-state course-detail-state--pending";
+      courseDetailNextCopy.textContent = "Completa la evaluación inicial para adaptar el orden de los módulos a lo que ya sabes. No es una calificación.";
+      setCourseDetailAction("Continuar evaluación inicial", () => goToCourse(course, "assessment"));
+      return;
+    }
+
+    const itineraryResponse = await fetch(`/api/courses/${encodeURIComponent(course.id)}/itinerary`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    const itinerary = (await itineraryResponse.json().catch(() => ({}))) as ItineraryResponse;
+    if (itineraryResponse.status === 401) { expireSession(); return; }
+    if (!itineraryResponse.ok) throw new Error(itinerary.error ?? "No se pudo cargar el progreso del curso.");
+
+    const firstPendingIndex = itinerary.modulos.findIndex((module) => {
+      const steps = [...module.contenidos, ...module.evaluaciones];
+      return steps.some((step) => step.estado !== "completado" && step.estado !== "saltado");
+    });
+    const moduleRows = itinerary.modulos.map((module, index) => {
+      const steps = [...module.contenidos, ...module.evaluaciones];
+      const complete = steps.length > 0 && steps.every((step) => step.estado === "completado" || step.estado === "saltado");
+      const current = index === firstPendingIndex;
+      return {
+        id: module.id, titulo: module.titulo, completado: complete, actual: current,
+        estado: complete ? "Completado" : current ? "En curso" : "Pendiente",
+      };
+    });
+    const completedModules = renderCourseDetailModuleRows(moduleRows);
+    const totalModules = itinerary.modulos.length;
+    courseDetailProgress.hidden = false;
+    courseDetailProgressLabel.textContent = "Progreso del curso";
+    setCourseDetailProgress(completedModules, totalModules);
+
+    if (itinerary.examenFinal?.superado || overview.curso.estado === "finalizado") {
+      course.cursoSuperado = true;
+      course.estado = "finalizado";
+      courseDetailState.textContent = `Curso completado · ${completedModules} de ${totalModules} módulos`;
+      courseDetailState.className = "course-detail-state course-detail-state--complete";
+      courseDetailFinalStatus.textContent = "✓ Evaluación oral final: completada";
+      courseDetailFinalStatus.hidden = false;
+      courseDetailNextCopy.textContent = "Has finalizado el curso. Revisa tu progreso y vuelve a los materiales cuando quieras.";
+      setCourseDetailAction("Revisar mi progreso", () => void openItinerary(course));
+      return;
+    }
+
+    if (overview.examenFinalConfigurado && itinerary.examenFinal?.id && itinerary.examenFinal.disponible) {
+      courseDetailState.textContent = `${completedModules} de ${totalModules} módulos completados`;
+      courseDetailState.className = "course-detail-state course-detail-state--complete";
+      courseDetailFinalStatus.textContent = "Evaluación oral final pendiente";
+      courseDetailFinalStatus.hidden = false;
+      courseDetailNextCopy.textContent = "Has completado los módulos. Realiza la evaluación oral final para completar el curso.";
+      setCourseDetailAction("Empezar evaluación oral final", () => void openFinalAssessment(course));
+      return;
+    }
+
+    const currentModule = firstPendingIndex >= 0 ? itinerary.modulos[firstPendingIndex] : null;
+    courseDetailState.textContent = `En curso · ${completedModules} de ${totalModules} módulos`;
+    courseDetailState.className = "course-detail-state course-detail-state--active";
+    courseDetailNextCopy.textContent = currentModule
+      ? `Módulo actual: ${currentModule.titulo}. Continúa con el siguiente contenido de tu itinerario.`
+      : "Sigue el itinerario para completar los vídeos y sus pruebas.";
+    setCourseDetailAction(
+      currentModule ? `Continuar en ${currentModule.titulo}` : "Continuar mi itinerario",
+      () => void openItinerary(course),
+    );
+  } catch (error) {
+    courseDetailStatus.textContent = error instanceof Error ? error.message : "No se pudo cargar el curso.";
+    courseDetailStatus.setAttribute("role", "alert");
+    courseDetailStatus.hidden = false;
+    setCourseDetailAction("Volver a intentar", () => void openCourseDetail(course));
   }
 }
 
@@ -1336,12 +1880,16 @@ async function openItinerary(course: Course): Promise<void> {
     await openInitialAssessment(course);
     return;
   }
+  window.scrollTo(0, 0);
+  courseHeaderContext.textContent = course.titulo;
   if (courseTabBar) courseTabBar.hidden = true;
   coursePanel.hidden = true;
+  courseDetailView.hidden = true;
+  courseDetailView.hidden = true;
   assessmentView.hidden = true;
   itineraryView.hidden = false;
-  itineraryTitle.textContent = course.titulo;
-  itineraryDescription.textContent = course.descripcion ?? "Sigue el recorrido de contenidos preparado para ti.";
+  itineraryTitle.textContent = `Tu itinerario de ${course.titulo}`;
+  itineraryDescription.textContent = "El diagnóstico inicial ya está completado y no forma parte de este árbol.";
   const reviewLink = document.getElementById("itinerary-review-link") as HTMLAnchorElement | null;
   if (reviewLink) reviewLink.href = `/repaso.html?curso=${encodeURIComponent(course.id)}`;
   itineraryStatus.textContent = "Cargando tu itinerario…";
@@ -1388,6 +1936,63 @@ function closeItinerary(): void {
   byId<HTMLButtonElement>("tab-enrolled").focus();
 }
 
+function renderCourseFilters(courses: Course[]): void {
+  const categories = [...new Set(courses.map((course) => course.categoria?.trim()).filter((item): item is string => Boolean(item)))].sort((a, b) => a.localeCompare(b, "es"));
+  if (selectedCourseCategory && !categories.includes(selectedCourseCategory)) selectedCourseCategory = "";
+  courseCategories.replaceChildren();
+  const options = ["", ...categories];
+  for (const value of options) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "course-filter-chip";
+    button.textContent = value || "Todos";
+    button.setAttribute("aria-pressed", String(selectedCourseCategory === value));
+    button.addEventListener("click", () => {
+      selectedCourseCategory = value;
+      void loadCourses();
+    });
+    courseCategories.append(button);
+  }
+
+  const levels = [...new Set(courses.map((course) => course.nivel?.trim()).filter((item): item is string => Boolean(item)))].sort((a, b) => a.localeCompare(b, "es"));
+  const selectedLevel = levels.includes(courseLevel.value) ? courseLevel.value : "";
+  courseLevel.replaceChildren();
+  const allLevels = document.createElement("option");
+  allLevels.value = "";
+  allLevels.textContent = "Todos los niveles";
+  courseLevel.append(allLevels);
+  for (const value of levels) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = value;
+    courseLevel.append(option);
+  }
+  courseLevel.value = selectedLevel;
+  courseLevel.disabled = levels.length === 0;
+}
+
+async function updateDashboardSummary(): Promise<void> {
+  if (!accessToken) return;
+  try {
+    const response = await fetch("/api/courses/enrolled", {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (response.status === 401) { expireSession(); return; }
+    if (!response.ok) return;
+    const result = (await response.json()) as CourseListResponse;
+    const active = result.cursos.filter((course) => course.estado === "activo").length;
+    const completed = result.cursos.length - active;
+    dashboardCopy.textContent = active
+      ? `Tienes ${active} ${active === 1 ? "curso en marcha" : "cursos en marcha"}. Continúa donde lo dejaste.`
+      : completed
+        ? "Has completado tus cursos actuales. Elige otro curso o revisa tu progreso."
+        : "Aún no tienes cursos en marcha. Elige uno para comenzar.";
+    if (active > 0 && activeCourseTab === "available") selectCourseTab("enrolled");
+  } catch {
+    // El catálogo sigue siendo útil aunque no se pueda consultar el resumen de matrícula.
+  }
+}
+
 async function loadCourses(notice = ""): Promise<void> {
   if (!accessToken) {
     setCourseStatus("No se ha podido validar la sesión. Inicia sesión de nuevo.", true);
@@ -1397,44 +2002,54 @@ async function loadCourses(notice = ""): Promise<void> {
   activeCourseRequest?.abort();
   const controller = new AbortController();
   activeCourseRequest = controller;
-  const search = courseSearch.value.trim();
-  const endpoint = activeCourseTab === "enrolled" ? "enrolled" : "available";
-  const listKey = `${endpoint}\u0000${search}`;
+  const search = courseSearch.value.trim().toLocaleLowerCase("es");
+  const endpoint = activeCourseTab;
+  const listKey = `${endpoint}\u0000${search}\u0000${selectedCourseCategory}\u0000${courseLevel.value}`;
   if (renderedCourseListKey !== listKey) courseList.replaceChildren();
   courseList.setAttribute("aria-busy", "true");
-  setCourseStatus("Cargando cursos…");
+  courseLoadingSkeleton.hidden = Boolean(courseCache[endpoint]);
+  if (!courseCache[endpoint]) setCourseStatus("Cargando cursos…");
 
   try {
-    const response = await fetch(
-      `/api/courses/${endpoint}?search=${encodeURIComponent(search)}`,
-      {
+    let courses = courseCache[endpoint];
+    if (!courses) {
+      const response = await fetch(`/api/courses/${endpoint}`, {
         headers: { Authorization: `Bearer ${accessToken}` },
         signal: controller.signal,
-      },
-    );
-    const result = (await response.json().catch(() => ({}))) as CourseListResponse;
-    if (controller.signal.aborted) return;
-    if (response.status === 401) {
-      expireSession();
-      return;
+      });
+      const result = (await response.json().catch(() => ({}))) as CourseListResponse;
+      if (controller.signal.aborted) return;
+      if (response.status === 401) { expireSession(); return; }
+      if (!response.ok) throw new Error(result.error ?? "No se pudieron cargar los cursos.");
+      courses = result.cursos;
+      courseCache[endpoint] = courses;
     }
-    if (!response.ok) throw new Error(result.error ?? "No se pudieron cargar los cursos.");
+    if (endpoint === "available") renderCourseFilters(courses);
+    courseLoadingSkeleton.hidden = true;
+    const visible = courses.filter((course) => {
+      const text = `${course.titulo} ${course.descripcion ?? ""}`.toLocaleLowerCase("es");
+      return (!search || text.includes(search)) &&
+        (endpoint !== "available" || !selectedCourseCategory || course.categoria === selectedCourseCategory) &&
+        (endpoint !== "available" || !courseLevel.value || course.nivel === courseLevel.value);
+    });
 
     courseList.replaceChildren();
     renderedCourseListKey = listKey;
-    if (result.cursos.length === 0) {
+    if (visible.length === 0) {
       setCourseStatus("");
-      renderEmptyState(search);
+      renderEmptyState(courseSearch.value.trim());
       return;
     }
 
-    for (const course of result.cursos) courseList.append(renderCourse(course));
-    const count = result.cursos.length;
-    setCourseStatus(
-      notice || `${count} ${count === 1 ? "curso encontrado" : "cursos encontrados"}.`,
-    );
+    for (const course of visible) courseList.append(renderCourse(course));
+    const count = visible.length;
+    const countLabel = activeCourseTab === "available"
+      ? `${count} ${count === 1 ? "curso disponible" : "cursos disponibles"}.`
+      : `${count} ${count === 1 ? "curso en tu lista" : "cursos en tu lista"}.`;
+    setCourseStatus(notice || countLabel);
   } catch (error) {
     if (controller.signal.aborted) return;
+    courseLoadingSkeleton.hidden = true;
     setCourseStatus(
       error instanceof Error ? error.message : "No se pudieron cargar los cursos.",
       true,
@@ -1444,7 +2059,7 @@ async function loadCourses(notice = ""): Promise<void> {
     retry.className = "text-button course-retry";
     retry.textContent = "Volver a intentar";
     retry.addEventListener("click", () => void loadCourses());
-    courseList.append(retry);
+    courseList.replaceChildren(retry);
   } finally {
     if (!controller.signal.aborted) courseList.setAttribute("aria-busy", "false");
   }
@@ -1470,16 +2085,20 @@ async function restoreSelectedCourse(): Promise<void> {
   }
 
   if (!course) {
-    try {
-      const response = await fetch("/api/courses/enrolled", {
-        headers: { Authorization: `Bearer ${accessToken}` },
-      });
-      if (response.status === 401) { expireSession(); return; }
-      if (!response.ok) throw new Error("No se pudo recuperar el curso.");
-      const result = (await response.json()) as CourseListResponse;
-      course = result.cursos.find((item) => item.id === courseId) ?? null;
-    } catch {
-      course = null;
+    for (const endpoint of ["enrolled", "available"] as const) {
+      try {
+        const response = await fetch(`/api/courses/${endpoint}`, {
+          headers: { Authorization: `Bearer ${accessToken}` },
+        });
+        if (response.status === 401) { expireSession(); return; }
+        if (!response.ok) continue;
+        const result = (await response.json()) as CourseListResponse;
+        courseCache[endpoint] = result.cursos;
+        course = result.cursos.find((item) => item.id === courseId) ?? null;
+        if (course) break;
+      } catch {
+        // Se prueba la otra lista para soportar un curso disponible que aún no tenga matrícula.
+      }
     }
   }
 
@@ -1490,7 +2109,9 @@ async function restoreSelectedCourse(): Promise<void> {
 
   activeAssessmentCourse = course;
   const view = new URLSearchParams(window.location.search).get("vista");
-  if (view === "final") {
+  if (view === "detail") {
+    await openCourseDetail(course);
+  } else if (view === "final") {
     await openFinalAssessment(course);
   } else if (view === "assessment" || !course.evaluacionInicialCompletada) {
     await openInitialAssessment(course);
@@ -1515,19 +2136,26 @@ async function enrollInCourse(course: Course, button: HTMLButtonElement): Promis
       return;
     }
     if (!response.ok) throw new Error(result.error ?? "No se pudo completar la inscripción.");
+    courseCache.available = null;
+    courseCache.enrolled = null;
     courseSearch.value = "";
     selectCourseTab("enrolled", false);
     course.estado = "activo";
     course.evaluacionInicialCompletada = false;
     goToCourse(course, "assessment");
   } catch (error) {
-    setCourseStatus(
-      error instanceof Error ? error.message : "No se pudo completar la inscripción.",
-      true,
-    );
+    const message = error instanceof Error ? error.message : "No se pudo completar la inscripción.";
+    if (currentPage === "curso") {
+      courseDetailStatus.textContent = message;
+      courseDetailStatus.setAttribute("role", "alert");
+      courseDetailStatus.hidden = false;
+      setCourseDetailAction("Volver a intentar", () => void enrollInCourse(course, courseDetailAction));
+    } else {
+      setCourseStatus(message, true);
+    }
     button.disabled = false;
     button.removeAttribute("aria-busy");
-    button.textContent = "Inscribirme";
+    if (currentPage !== "curso") button.textContent = "Inscribirme";
   }
 }
 
@@ -1616,11 +2244,23 @@ courseTabs.forEach((button, index) => {
   });
 });
 itineraryBack.addEventListener("click", closeItinerary);
+courseDetailBack.addEventListener("click", () => {
+  if (currentPage === "curso") window.location.assign("/cursos.html");
+});
 assessmentExit.addEventListener("click", () => void closeAssessment());
+assessmentStartVoice.addEventListener("click", () => {
+  assessmentInputPreference = "voz";
+  void startInitialAssessment();
+});
+assessmentStartText.addEventListener("click", () => {
+  assessmentInputPreference = "texto";
+  void startInitialAssessment();
+});
+assessmentStartFinal.addEventListener("click", () => void startFinalAssessment());
 assessmentRetry.addEventListener("click", () => {
   if (!activeAssessmentCourse) return;
-  if (activeAssessmentKind === "final") void openFinalAssessment(activeAssessmentCourse);
-  else void openInitialAssessment(activeAssessmentCourse);
+  if (activeAssessmentKind === "final") void startFinalAssessment();
+  else void startInitialAssessment();
 });
 assessmentNext.addEventListener("click", () => void advanceInitialAssessment());
 assessmentPrevious.addEventListener("click", async () => {
@@ -1645,25 +2285,41 @@ courseSearch.addEventListener("input", () => {
   courseSearchTimer = window.setTimeout(() => void loadCourses(), 250);
 });
 
+courseLevel.addEventListener("change", () => void loadCourses());
+
 loginForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   clearMessages();
-  if (!loginForm.reportValidity()) return;
+  const email = byId<HTMLInputElement>("login-email");
+  const password = byId<HTMLInputElement>("login-password");
+  const emailError = !email.value.trim()
+    ? "Introduce tu correo electrónico."
+    : !email.validity.valid ? "Revisa el formato del correo." : "";
+  const passwordError = password.value ? "" : "Introduce tu contraseña.";
+  setFieldError("login-email", "login-email-error", emailError);
+  setFieldError("login-password", "login-password-error", passwordError);
+  if (emailError || passwordError) {
+    (emailError ? email : password).focus();
+    return;
+  }
 
   const button = byId<HTMLButtonElement>("login-submit");
   setLoading(button, true, "Entrando…");
   try {
     const result = await postAuth("login", {
-      correo: byId<HTMLInputElement>("login-email").value.trim(),
-      contrasena: byId<HTMLInputElement>("login-password").value,
+      correo: email.value.trim(),
+      contrasena: password.value,
     });
     showSuccess(result, false);
   } catch (error) {
-    showMessage(
-      "login-message",
-      error instanceof Error ? error.message : "No se pudo iniciar sesión. Inténtalo de nuevo.",
-    );
-    byId<HTMLInputElement>("login-password").focus();
+    const message = error instanceof Error ? error.message : "No se pudo iniciar sesión. Inténtalo de nuevo.";
+    showMessage("login-message", message);
+    password.value = "";
+    setFieldError("login-password", "login-password-error",
+      message.toLocaleLowerCase("es").includes("incorrect")
+        ? "Revisa tu correo y contraseña."
+        : "Inténtalo de nuevo.");
+    password.focus();
   } finally {
     setLoading(button, false, "Entrando…");
   }
@@ -1674,60 +2330,73 @@ stepOneForm.addEventListener("submit", (event) => {
   clearMessages();
 
   const nameInput = byId<HTMLInputElement>("register-name");
-  const nameParts = nameInput.value.trim().replace(/\s+/g, " ").split(" ");
-  const nameTooLong = nameParts[0].length > 100 || nameParts.slice(1).join(" ").length > 150;
-  nameInput.setCustomValidity(
-    nameInput.value.trim().length < 2
-      ? "Escribe tu nombre completo."
-      : nameTooLong
-        ? "El nombre completo es demasiado largo."
-        : "",
-  );
-  if (!stepOneForm.reportValidity()) return;
-
   const email = byId<HTMLInputElement>("register-email");
   const password = byId<HTMLInputElement>("register-password");
-  if (!email.validity.valid) {
-    email.focus();
+  const nameParts = nameInput.value.trim().replace(/\s+/g, " ").split(" ");
+  const nameMessage = nameInput.value.trim().length < 2
+    ? "Introduce tu nombre completo."
+    : nameParts[0].length > 100 || nameParts.slice(1).join(" ").length > 150
+      ? "Revisa la longitud del nombre."
+      : "";
+  const emailMessage = !email.value.trim()
+    ? "Introduce tu correo electrónico."
+    : !email.validity.valid ? "Revisa el formato del correo." : "";
+  const passwordMessage = !password.value
+    ? "Introduce tu contraseña."
+    : password.value.length < 12 ? "Usa al menos 12 caracteres." : "";
+  setFieldError("register-name", "register-name-error", nameMessage);
+  setFieldError("register-email", "register-email-error", emailMessage);
+  setFieldError("register-password", "register-password-error", passwordMessage);
+  if (nameMessage || emailMessage || passwordMessage) {
+    const target = nameMessage ? nameInput : emailMessage ? email : password;
+    target.focus();
     return;
   }
-  if (password.value.length < 12) {
-    password.setCustomValidity("La contraseña debe tener al menos 12 caracteres.");
-    password.reportValidity();
-    password.focus();
-    return;
-  }
-  password.setCustomValidity("");
   setRegistrationStep(2);
 });
 
 byId<HTMLInputElement>("register-name").addEventListener("input", (event) => {
-  (event.currentTarget as HTMLInputElement).setCustomValidity("");
+  setFieldError("register-name", "register-name-error", "");
+  showMessage("register-step-one-message", "");
 });
 
 byId<HTMLInputElement>("register-password").addEventListener("input", (event) => {
-  (event.currentTarget as HTMLInputElement).setCustomValidity("");
+  setFieldError("register-password", "register-password-error", "");
+  showMessage("register-step-one-message", "");
+});
+
+byId<HTMLInputElement>("register-email").addEventListener("input", () => {
+  setFieldError("register-email", "register-email-error", "");
+  showMessage("register-step-one-message", "");
+});
+
+byId<HTMLInputElement>("login-email").addEventListener("input", () => {
+  setFieldError("login-email", "login-email-error", "");
+  showMessage("login-message", "");
+});
+byId<HTMLInputElement>("login-password").addEventListener("input", () => {
+  setFieldError("login-password", "login-password-error", "");
+  showMessage("login-message", "");
 });
 
 byId<HTMLButtonElement>("back-to-step-one").addEventListener("click", () => {
   setRegistrationStep(1);
 });
 
-ageInput.addEventListener("input", updateEmploymentOption);
 
 stepTwoForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   clearMessages();
-  if (!stepTwoForm.reportValidity()) return;
-
-  const age = Number(ageInput.value);
-  if (!Number.isInteger(age) || age < 0 || age > 120) {
-    ageInput.setCustomValidity("Escribe una edad entre 0 y 120.");
-    ageInput.reportValidity();
-    ageInput.focus();
+  const age = ageInput.value.trim() === "" ? Number.NaN : Number(ageInput.value);
+  const ageMessage = Number.isInteger(age) && age >= 0 && age <= 120 ? "" : "Introduce una edad entre 0 y 120.";
+  const consentInput = byId<HTMLInputElement>("register-consent");
+  const consentMessage = consentInput.checked ? "" : "Confirma que has leído cómo usamos tus datos para personalizar el aprendizaje.";
+  setFieldError("register-age", "register-age-error", ageMessage);
+  setFieldError("register-consent", "register-consent-error", consentMessage);
+  if (ageMessage || consentMessage) {
+    (ageMessage ? ageInput : consentInput).focus();
     return;
   }
-  ageInput.setCustomValidity("");
 
   const button = byId<HTMLButtonElement>("register-submit");
   setLoading(button, true, "Creando cuenta…");
@@ -1738,22 +2407,37 @@ stepTwoForm.addEventListener("submit", async (event) => {
       contrasena: byId<HTMLInputElement>("register-password").value,
       edad: age,
       consentimientoDatos: byId<HTMLInputElement>("register-consent").checked,
-      bolsaTrabajo: age >= 18 && employmentInput.checked,
     });
     showSuccess(result, true);
   } catch (error) {
     const message =
       error instanceof Error ? error.message : "No se pudo crear la cuenta. Inténtalo de nuevo.";
+    byId<HTMLInputElement>("register-password").value = "";
     if (message.toLocaleLowerCase("es").includes("correo")) {
       setRegistrationStep(1);
       showMessage("register-step-one-message", message);
+      setFieldError("register-email", "register-email-error", "Revisa este correo o prueba con otro.");
       byId<HTMLInputElement>("register-email").focus();
     } else {
+      if (message.toLocaleLowerCase("es").includes("edad")) {
+        setFieldError("register-age", "register-age-error", message);
+      } else if (message.toLocaleLowerCase("es").includes("consentimiento")) {
+        setFieldError("register-consent", "register-consent-error", message);
+      }
       showMessage("register-step-two-message", message);
     }
   } finally {
     setLoading(button, false, "Creando cuenta…");
   }
+});
+
+ageInput.addEventListener("input", () => {
+  setFieldError("register-age", "register-age-error", "");
+  showMessage("register-step-two-message", "");
+});
+byId<HTMLInputElement>("register-consent").addEventListener("change", () => {
+  setFieldError("register-consent", "register-consent-error", "");
+  showMessage("register-step-two-message", "");
 });
 
 byId<HTMLButtonElement>("logout-button").addEventListener("click", () => {
@@ -1768,7 +2452,6 @@ byId<HTMLButtonElement>("logout-button").addEventListener("click", () => {
 });
 
 setMode(window.location.hash === "#registro" ? "register" : "login");
-updateEmploymentOption();
 void restoreSession();
 
 export {};

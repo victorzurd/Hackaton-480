@@ -47,6 +47,10 @@ async function migrate(): Promise<void> {
     resolve(process.cwd(), "DataBase/migrations/008_cuestionarios_video.sql"),
     "utf8",
   );
+  const catalogMetadataMigrationSql = await readFile(
+    resolve(process.cwd(), "DataBase/migrations/009_catalog_metadata.sql"),
+    "utf8",
+  );
   const client = await pool.connect();
 
   try {
@@ -61,11 +65,12 @@ async function migrate(): Promise<void> {
     await client.query(finalExamMigrationSql);
     await client.query(activityKeywordsMigrationSql);
     await client.query(videoQuizzesMigrationSql);
+    await client.query(catalogMetadataMigrationSql);
     // El seed establece search_path para sus consultas; no lo dejamos
     // modificado en la conexión que vuelve al pool.
     await client.query("RESET search_path");
     await client.query("COMMIT");
-    console.log("Migraciones aplicadas y curso CS50P cargado con actividades interactivas por vídeo.");
+    console.log("Migraciones aplicadas y catálogo preparado con metadatos de presentación.");
   } catch (error) {
     await client.query("ROLLBACK");
     throw error;

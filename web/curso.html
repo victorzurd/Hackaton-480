@@ -10,6 +10,7 @@
     <link rel="stylesheet" href="/reel-player.css" />
     <script type="module" src="/dist/app.js"></script>
     <script type="module" src="/dist/tutor-boton.js"></script>
+    <script type="module" src="/dist/navigation.js"></script>
   </head>
   <body data-page="curso">
     <header class="topbar">
@@ -18,6 +19,7 @@
           <span class="wordmark__mark" aria-hidden="true"><img src="/assets/logo_480.svg" alt="" /></span>
           <span class="wordmark__academy">Academy</span>
         </a>
+        <span id="course-header-context" class="topbar__context"></span>
       </div>
     </header>
     <main class="page-main">
@@ -36,11 +38,48 @@
                 Cerrar sesión
               </button>
             </header>
+            <section id="course-detail-view" class="course-detail-view" aria-labelledby="course-detail-title" hidden>
+              <button class="text-button course-detail-back" id="course-detail-back" type="button">← Volver al catálogo</button>
+              <p id="course-detail-status" class="course-detail-status" role="status" aria-live="polite" hidden></p>
+              <div class="course-detail-layout">
+                <article class="course-detail-main">
+                  <div class="course-detail-intro">
+                    <div class="course-detail-mascot"><img id="course-detail-image" src="/assets/tutor-reposo.png" alt="" /></div>
+                    <div class="course-detail-copy">
+                      <p class="section-kicker">TU CURSO</p>
+                      <h1 id="course-detail-title"></h1>
+                      <span id="course-detail-state" class="course-detail-state"></span>
+                      <p id="course-detail-description" class="course-detail-description"></p>
+                      <p id="course-detail-meta" class="course-detail-meta"></p>
+                    </div>
+                  </div>
+                  <div id="course-detail-progress" class="course-detail-progress" hidden>
+                    <div class="course-detail-progress__heading">
+                      <strong id="course-detail-progress-label"></strong>
+                      <span id="course-detail-progress-value"></span>
+                    </div>
+                    <div id="course-detail-progress-track" class="course-detail-progress__track" role="progressbar" aria-label="Progreso del curso" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="course-detail-progress-fill"></span></div>
+                    <p id="course-detail-final-status" class="course-detail-final-status" hidden></p>
+                  </div>
+                  <p id="course-detail-next-copy" class="course-detail-next-copy"></p>
+                  <button id="course-detail-action" class="button button--primary course-detail-action" type="button" disabled>Continuar</button>
+                </article>
+                <aside class="course-detail-aside">
+                  <details id="course-detail-modules-disclosure" class="course-detail-modules-disclosure" open>
+                    <summary>
+                      <span>Módulos del curso</span>
+                      <span id="course-detail-module-count"></span>
+                    </summary>
+                    <ol id="course-detail-modules" class="course-detail-modules"></ol>
+                  </details>
+                </aside>
+              </div>
+            </section>
             <section id="itinerary-view" class="itinerary-view" aria-labelledby="itinerary-title" hidden>
               <button class="text-button itinerary-back" id="itinerary-back" type="button">← Volver a mis cursos</button>
               <header class="itinerary-heading">
                 <div>
-                  <p class="section-kicker">TU RUTA DE APRENDIZAJE</p>
+                  <p class="section-kicker">CURSO</p>
                   <h3 id="itinerary-title"></h3>
                   <p id="itinerary-description" class="itinerary-description"></p>
                   <a id="itinerary-review-link" class="itinerary-review-link" href="/repaso.html">
@@ -48,14 +87,38 @@
                     Repasar mis errores
                   </a>
                 </div>
-                <div class="itinerary-summary" id="itinerary-summary" aria-live="polite"></div>
+                <div class="itinerary-heading__mascot" aria-hidden="true"><img src="/assets/tutor-reposo.png" alt="" /></div>
               </header>
-              <p id="itinerary-status" class="course-status" role="status" aria-live="polite"></p>
-              <div id="itinerary-tree" class="itinerary-tree" aria-busy="false"></div>
+              <div class="itinerary-layout">
+                <div class="itinerary-layout__modules">
+                  <div class="itinerary-summary" id="itinerary-summary" aria-live="polite"></div>
+                  <p id="itinerary-status" class="course-status" role="status" aria-live="polite"></p>
+                  <div id="itinerary-tree" class="itinerary-tree" aria-busy="false"></div>
+                </div>
+                <aside id="itinerary-current-panel" class="itinerary-current-panel" aria-live="polite"></aside>
+              </div>
             </section>
             <section id="assessment-view" class="assessment-view" aria-labelledby="assessment-title" hidden>
               <button class="text-button assessment-exit" id="assessment-exit" type="button">← Guardar y salir</button>
-              <div id="assessment-active">
+              <section id="assessment-intro-screen" class="assessment-intro-screen" aria-labelledby="assessment-intro-title" hidden>
+                <div class="assessment-intro-screen__copy">
+                  <p id="assessment-intro-kicker" class="section-kicker">ANTES DE EMPEZAR</p>
+                  <h3 id="assessment-intro-title">Diagnóstico inicial</h3>
+                  <p id="assessment-intro-copy">Conversaremos brevemente para conocer tu nivel y preparar un recorrido de aprendizaje a tu medida.</p>
+                  <p id="assessment-intro-note" class="assessment-note"><span aria-hidden="true">ⓘ</span> No es una nota y no afecta al resultado final.</p>
+                  <p id="assessment-intro-privacy" class="assessment-intro-screen__privacy">El dictado lo procesa tu navegador. Podrás revisar y editar cada respuesta antes de continuar.</p>
+                </div>
+                <div class="assessment-intro-screen__actions" aria-label="Elige cómo responder">
+                  <button class="button button--primary" id="assessment-start-voice" type="button">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0M12 17v4m-4 0h8"/></svg> Empezar con dictado
+                  </button>
+                  <button class="button button--secondary" id="assessment-start-text" type="button">
+                    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="12" rx="2"/><path d="M7 9h.01M10 9h.01M13 9h.01M16 9h.01M7 13h10M10 20h4"/></svg> Prefiero escribir
+                  </button>
+                  <button class="button button--primary" id="assessment-start-final" type="button" hidden>Empezar evaluación final</button>
+                </div>
+              </section>
+              <div id="assessment-active" hidden>
                 <header class="assessment-heading">
                   <p class="section-kicker" id="assessment-kicker">ANTES DE EMPEZAR</p>
                   <h3 id="assessment-title">Empecemos por lo que ya sabes.</h3>
@@ -69,16 +132,22 @@
                 <div class="assessment-progress-track" id="assessment-progress-track" role="progressbar" aria-label="Progreso del examen inicial" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="assessment-progress-fill"></span></div>
                 <section class="assessment-host" aria-label="Conversación con el Tutor IA">
                   <div class="assessment-host__presence">
-                    <span id="assessment-host-mascot" class="assessment-host__mascot"></span>
+                    <span id="assessment-host-mascot" class="assessment-host__mascot"><img src="/assets/tutor-reposo.png" alt="" /></span>
                     <p id="assessment-host-state" class="assessment-host__state" aria-live="polite">Preparando la conversación…</p>
                   </div>
-                  <div class="assessment-host__bubble">
-                    <p class="assessment-host__name">Tu tutor IA</p>
-                    <p id="assessment-host-message" class="assessment-host__message" aria-live="polite">¡Hola! Soy tu tutor. Vamos a descubrir juntos qué cosas ya conoces para preparar un recorrido a tu medida.</p>
-                    <button class="assessment-host__speak" id="assessment-read-question" type="button" aria-label="Escuchar al tutor leer la pregunta" disabled>
-                      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4h4l5 4V6l-5 4H3Zm12.5-3.5a8 8 0 0 1 0 11m-2.8-8.2a4 4 0 0 1 0 5.4"/></svg>
-                      <span>Escuchar pregunta</span>
-                    </button>
+                  <div class="assessment-host__conversation">
+                    <div class="assessment-host__bubble">
+                      <p class="assessment-host__name">Tu tutor IA</p>
+                      <p id="assessment-host-message" class="assessment-host__message" aria-live="polite">¡Hola! Soy tu tutor. Vamos a descubrir juntos qué cosas ya conoces para preparar un recorrido a tu medida.</p>
+                      <button class="assessment-host__speak" id="assessment-read-question" type="button" aria-label="Escuchar al tutor leer la pregunta" disabled>
+                        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10v4h4l5 4V6l-5 4H3Zm12.5-3.5a8 8 0 0 1 0 11m-2.8-8.2a4 4 0 0 1 0 5.4"/></svg>
+                        <span>Escuchar pregunta</span>
+                      </button>
+                    </div>
+                    <div id="assessment-transcript" class="assessment-host__transcript" hidden>
+                      <strong>Transcripción de la pregunta</strong>
+                      <p></p>
+                    </div>
                   </div>
                 </section>
                 <div id="assessment-question" class="assessment-question" aria-live="polite"></div>
@@ -94,7 +163,7 @@
                 <p id="assessment-complete-kicker" class="section-kicker">ITINERARIO PREPARADO</p>
                 <h3 id="assessment-complete-title">Tu itinerario ya está preparado.</h3>
                 <div class="assessment-host assessment-host--result" aria-label="Mensaje de tu tutor IA">
-                  <span id="assessment-complete-mascot" class="assessment-host__mascot"></span>
+                  <span id="assessment-complete-mascot" class="assessment-host__mascot"><img src="/assets/tutor-reposo.png" alt="" /></span>
                   <div class="assessment-host__bubble">
                     <p class="assessment-host__name">Tu tutor IA</p>
                     <p id="assessment-complete-message" class="assessment-host__message" aria-live="polite">¡Listo! Ya he preparado tu recorrido.</p>
@@ -102,6 +171,16 @@
                 </div>
                 <p id="assessment-result-copy"></p>
                 <p id="assessment-order-copy" class="assessment-order-copy"></p>
+                <section id="assessment-result-route" class="assessment-result-route" aria-label="Resumen de tu recorrido" hidden>
+                  <div class="assessment-result-route__heading">
+                    <span class="assessment-result-route__icon" aria-hidden="true">⌂</span>
+                    <div>
+                      <strong id="assessment-result-route-summary"></strong>
+                      <p id="assessment-result-route-next"></p>
+                    </div>
+                  </div>
+                  <ol id="assessment-result-route-modules"></ol>
+                </section>
                 <div id="assessment-final-feedback" class="assessment-mastered-wrap" hidden>
                   <h4>Conceptos que conviene repasar</h4>
                   <div id="assessment-final-feedback-list" class="assessment-final-review__items"></div>

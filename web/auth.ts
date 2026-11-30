@@ -379,7 +379,7 @@ function setMode(mode: "login" | "register"): void {
   registerModeButton.setAttribute("aria-pressed", String(mode === "register"));
   loginModeButton.disabled = false;
   registerModeButton.disabled = false;
-  authTitle.textContent = mode === "login" ? "Vuelve a conectar." : "Crea tu cuenta.";
+  authTitle.textContent = mode === "login" ? "Vuelve a conectar." : "Crea tu cuenta";
   authDescription.textContent =
     mode === "login"
       ? "Inicia sesión para continuar tu itinerario."
@@ -390,6 +390,13 @@ function setMode(mode: "login" | "register"): void {
 function setRegistrationStep(step: 1 | 2): void {
   stepOneForm.hidden = step !== 1;
   stepTwoForm.hidden = step !== 2;
+  if (authShell?.classList.contains("auth-shell--register")) {
+    authTitle.textContent = step === 1 ? "Crea tu cuenta" : "Completa tu perfil";
+    authDescription.textContent =
+      step === 1
+        ? "Solo necesitamos unos datos para empezar."
+        : "Indica tu edad y revisa cómo se usarán tus datos para adaptar el itinerario.";
+  }
   stepLabel.textContent = `Paso ${step} de 2`;
   stepName.textContent = step === 1 ? "Tus datos" : "Edad y privacidad";
   stepProgress.setAttribute("aria-label", `Paso ${step} de 2`);

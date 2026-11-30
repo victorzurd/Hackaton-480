@@ -27,7 +27,7 @@ function icon(pathData: string): SVGSVGElement {
 
 function createLink(item: NavItem, mobile = false): HTMLAnchorElement {
   const link = document.createElement("a");
-  link.className = mobile ? "app-nav-bottom__link" : "app-navigation__link";
+  link.className = mobile ? "app-mobile-menu__link" : "app-navigation__link";
   link.href = item.href;
   link.append(icon(item.path));
   const label = document.createElement("span");
@@ -49,10 +49,56 @@ if (header && !header.querySelector(".app-navigation")) {
   header.append(navigation);
 }
 
-const mobileNavigation = document.querySelector<HTMLElement>(".app-nav-bottom");
-if (mobileNavigation) {
-  mobileNavigation.setAttribute("aria-label", "Navegación principal en móvil");
-  for (const item of ITEMS) mobileNavigation.append(createLink(item, true));
+if (header && !header.querySelector(".app-mobile-menu")) {
+  const mobileMenu = document.createElement("div");
+  mobileMenu.className = "app-mobile-menu";
+
+  const toggle = document.createElement("button");
+  toggle.className = "app-mobile-menu__toggle";
+  toggle.type = "button";
+  toggle.setAttribute("aria-expanded", "false");
+  toggle.setAttribute("aria-controls", "app-mobile-menu-panel");
+  toggle.append(icon("M4 6h16M4 12h16M4 18h16"));
+  const toggleLabel = document.createElement("span");
+  toggleLabel.textContent = "Menú";
+  toggle.append(toggleLabel);
+
+  const panel = document.createElement("nav");
+  panel.className = "app-mobile-menu__panel";
+  panel.id = "app-mobile-menu-panel";
+  panel.setAttribute("aria-label", "Navegación principal");
+  panel.hidden = true;
+  for (const item of ITEMS) {
+    const link = createLink(item, true);
+    link.addEventListener("click", () => {
+      panel.hidden = true;
+      toggle.setAttribute("aria-expanded", "false");
+    });
+    panel.append(link);
+  }
+
+  const closeMenu = (returnFocus = false): void => {
+    if (panel.hidden) return;
+    panel.hidden = true;
+    toggle.setAttribute("aria-expanded", "false");
+    if (returnFocus) toggle.focus();
+  };
+
+  toggle.addEventListener("click", () => {
+    panel.hidden = !panel.hidden;
+    toggle.setAttribute("aria-expanded", String(!panel.hidden));
+    if (!panel.hidden) panel.querySelector<HTMLAnchorElement>("a")?.focus();
+  });
+  document.addEventListener("click", (event) => {
+    if (event.target instanceof Node && !mobileMenu.contains(event.target)) closeMenu();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    closeMenu(true);
+  });
+
+  mobileMenu.append(toggle, panel);
+  header.append(mobileMenu);
 }
 
 export {};

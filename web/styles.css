@@ -1983,9 +1983,12 @@ body[data-page="login"] .auth-shell:not(.auth-shell--dashboard) {
   content: "";
 }
 .auth-story__brand { z-index: 1; display: flex; align-items: center; }
-.auth-story__logo { display: block; width: 132px; height: auto; }
+.auth-story__logo-badge { display: flex; width: 88px; height: 36px; flex: 0 0 auto; align-items: center; justify-content: center; overflow: hidden; padding: 2px 6px; border-radius: 8px; background: #202722; }
+.auth-story__logo { display: block; width: 100%; height: auto; }
+.auth-story__brand-name { color: white; font-size: 20px; font-weight: 700; letter-spacing: -.04em; }
 .auth-story__art { position: relative; display: grid; min-height: 285px; flex: 1; place-items: center; }
 .auth-story__mascot { display: block; width: min(76%, 260px); height: auto; object-fit: contain; }
+.auth-story__mascot--register { display: none; }
 .auth-story__orbit { position: absolute; width: min(78%, 310px); aspect-ratio: 1; border: 1px solid rgb(32 229 138 / 45%); border-radius: 45% 55% 62% 38%; transform: rotate(-24deg) scaleY(.58); }
 .auth-story__orbit--two { transform: rotate(32deg) scaleY(.58); border-color: rgb(0 220 203 / 52%); }
 .auth-story__orbit--three { transform: rotate(82deg) scaleY(.58); border-color: rgb(32 229 138 / 28%); }
@@ -2069,27 +2072,31 @@ body[data-page="login"] .page-footer { width: min(1080px, calc(100% - 40px)); }
 
 /* Alta en dos pasos: composición clara con la mascota como apoyo visual. */
 body[data-page="login"] .auth-shell--register {
-  width: min(1000px, 100%);
+  width: min(1180px, 100%);
   grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr);
-  border-color: transparent;
-  box-shadow: none;
+  border-color: var(--border-subtle);
+  border-radius: 18px;
+  box-shadow: 0 18px 48px rgb(17 24 19 / 7%);
 }
 body[data-page="login"] .auth-shell--register .auth-story {
   min-height: 590px;
-  justify-content: center;
+  justify-content: flex-start;
   padding: 32px;
   color: var(--text-primary);
-  background: white;
+  border-right: 1px solid #ecefeb;
+  background: #fff;
 }
 body[data-page="login"] .auth-shell--register .auth-story::after { display: none; }
-body[data-page="login"] .auth-shell--register .auth-story__brand,
 body[data-page="login"] .auth-shell--register .auth-story__message { display: none; }
+body[data-page="login"] .auth-shell--register .auth-story__brand { display: flex; gap: 12px; }
+body[data-page="login"] .auth-shell--register .auth-story__brand-name { color: var(--text-primary); font-size: 20px; }
 body[data-page="login"] .auth-shell--register .auth-story__art { min-height: 300px; }
-body[data-page="login"] .auth-shell--register .auth-story__mascot { width: min(78%, 240px); }
-body[data-page="login"] .auth-shell--register .auth-story__spark { color: var(--brand-green); }
+body[data-page="login"] .auth-shell--register .auth-story__mascot--signin { display: none; }
+body[data-page="login"] .auth-shell--register .auth-story__mascot--register { display: block; width: min(84%, 290px); }
+body[data-page="login"] .auth-shell--register .auth-story__spark { display: none; }
 body[data-page="login"] .auth-shell--register .auth-panel {
   display: grid;
-  grid-template-areas: "logo" "progress" "heading" "form" "footnote" "privacy";
+  grid-template-areas: "progress" "heading" "form" "footnote" "privacy";
   grid-template-columns: minmax(0, 1fr);
   align-content: center;
   gap: 0;
@@ -2097,12 +2104,7 @@ body[data-page="login"] .auth-shell--register .auth-panel {
   box-shadow: none;
 }
 body[data-page="login"] .auth-shell--register .auth-panel::before {
-  grid-area: logo;
-  width: 128px;
-  height: 38px;
-  margin-bottom: 26px;
-  background: url("/assets/logo_480.svg") left center / contain no-repeat;
-  content: "";
+  display: none;
 }
 body[data-page="login"] .auth-shell--register #register-view { display: contents; }
 body[data-page="login"] .auth-shell--register .auth-heading { grid-area: heading; }
@@ -2113,6 +2115,7 @@ body[data-page="login"] .auth-shell--register #register-view .form-footnote { gr
 body[data-page="login"] .auth-shell--register .privacy-note { grid-area: privacy; margin: 18px 0 0; }
 body[data-page="login"] .auth-shell--register .auth-heading .section-kicker { display: none; }
 body[data-page="login"] .auth-shell--register .auth-heading h1 { font-size: clamp(29px, 3vw, 36px); }
+body[data-page="login"] .auth-shell--register .auth-heading h1::after { color: var(--brand-green); content: "."; }
 body[data-page="login"] .auth-shell--register .auth-heading__copy { margin-top: 8px; font-size: 15px; }
 body[data-page="login"] .auth-shell--register .form-stack { gap: 14px; }
 body[data-page="login"] .auth-shell--register .field input { min-height: 46px; }
@@ -2131,17 +2134,26 @@ body[data-page="login"] .auth-shell--register .check-row__copy { margin-top: 4px
 body[data-page="login"] .auth-shell--register .privacy-note { padding: 12px 14px; font-size: 12px; line-height: 1.45; }
 
 @media (max-width: 780px) {
-  body[data-page="login"] .auth-shell--register { display: block; width: min(560px, 100%); }
-  body[data-page="login"] .auth-shell--register .auth-story { display: grid; min-height: 82px; margin: 0 auto 8px; padding: 0; background: transparent; }
-  body[data-page="login"] .auth-shell--register .auth-story__art { position: absolute; top: 50%; right: 6px; width: 72px; min-height: 0; transform: translateY(-50%); }
-  body[data-page="login"] .auth-shell--register .auth-story__mascot { width: 68px; }
-  body[data-page="login"] .auth-shell--register .auth-panel { padding: 22px 20px; border: 1px solid var(--border-subtle); border-radius: 12px; }
-  body[data-page="login"] .auth-shell--register .auth-panel::before { display: none; }
+  body[data-page="login"] .auth-shell--register { display: block; width: min(560px, 100%); padding: 14px 18px 18px; border: 1px solid var(--border-subtle); border-radius: 16px; background: white; box-shadow: 0 12px 30px rgb(17 24 19 / 5%); }
+  body[data-page="login"] .auth-shell--register .auth-story { position: relative; display: block; min-height: 156px; margin: 0; padding: 0; border: 0; background: transparent; }
+  body[data-page="login"] .auth-shell--register .auth-story__brand { position: absolute; top: 0; left: 0; gap: 8px; }
+  body[data-page="login"] .auth-shell--register .auth-story__logo-badge { width: 76px; height: 32px; border-radius: 7px; }
+  body[data-page="login"] .auth-shell--register .auth-story__brand-name { font-size: 17px; }
+  body[data-page="login"] .auth-shell--register .auth-story__art { position: absolute; top: 30px; right: 50%; width: 144px; height: 124px; min-height: 0; transform: translateX(50%); }
+  body[data-page="login"] .auth-shell--register .auth-story__mascot--register { width: 144px; }
+  body[data-page="login"] .auth-shell--register .auth-panel { padding: 12px 0 0; border: 0; border-radius: 0; background: transparent; }
   body[data-page="login"] .auth-shell--register .auth-heading h1 { font-size: clamp(26px, 7vw, 32px); }
   body[data-page="login"] .auth-shell--register .auth-heading__copy { font-size: 14px; }
-  body[data-page="login"] .auth-shell--register .step-indicator { margin-bottom: 18px; }
+  body[data-page="login"] .auth-shell--register .step-indicator { margin-bottom: 14px; }
   body[data-page="login"] .auth-shell--register #register-step-one,
-  body[data-page="login"] .auth-shell--register #register-step-two { margin-top: 19px; }
+  body[data-page="login"] .auth-shell--register #register-step-two { margin-top: 16px; }
+}
+
+@media (max-width: 380px) {
+  body[data-page="login"] .auth-shell--register { padding-inline: 14px; }
+  body[data-page="login"] .auth-shell--register .auth-story { min-height: 150px; }
+  body[data-page="login"] .auth-shell--register .auth-story__art { top: 28px; width: 132px; height: 116px; }
+  body[data-page="login"] .auth-shell--register .auth-story__mascot--register { width: 132px; }
 }
 
 /* Test interactivo de cada vídeo */
@@ -2410,7 +2422,19 @@ body[data-page="login"] .auth-shell--register .privacy-note { padding: 12px 14px
 .app-navigation__link svg { width: 18px; height: 18px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 .app-navigation__link:hover { color: var(--text-primary); background: #f5f7f4; }
 .app-navigation__link.is-active { color: #155d3b; background: #e7f3e8; }
-.app-nav-bottom { display: none; }
+.app-mobile-menu { position: relative; z-index: 70; display: none; margin-left: auto; }
+.app-mobile-menu__toggle { min-height: 42px; display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 0 12px; border: 1px solid var(--border-subtle); border-radius: 10px; color: var(--text-primary); background: white; font-size: 14px; font-weight: 680; }
+.app-mobile-menu__toggle:hover,
+.app-mobile-menu__toggle[aria-expanded="true"] { background: #f4f7f4; }
+.app-mobile-menu__toggle:focus-visible,
+.app-mobile-menu__link:focus-visible { outline: 3px solid #79b98e; outline-offset: 2px; }
+.app-mobile-menu__toggle svg { width: 19px; height: 19px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.app-mobile-menu__panel { position: absolute; top: calc(100% + 8px); right: 0; width: min(244px, calc(100vw - 32px)); padding: 8px; border: 1px solid var(--border-subtle); border-radius: 12px; background: white; box-shadow: 0 12px 30px rgb(17 24 19 / 16%); }
+.app-mobile-menu__link { min-height: 46px; display: flex; align-items: center; gap: 11px; padding: 9px 11px; border-radius: 8px; color: var(--text-secondary); font-size: 14px; font-weight: 650; text-decoration: none; }
+.app-mobile-menu__link svg { width: 19px; height: 19px; flex: 0 0 auto; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+.app-mobile-menu__link:hover { color: var(--text-primary); background: #f5f7f4; }
+.app-mobile-menu__link.is-active { color: #155d3b; background: #e7f3e8; }
+.app-nav-bottom { display: none !important; }
 
 /* Ficha del curso: el estado y el siguiente paso salen de la matrícula real. */
 body[data-page="curso"] .dashboard-heading { display: none; }
@@ -2457,10 +2481,6 @@ body[data-page="curso"] .course-detail-module__state { color: #626a65; font-size
 body[data-page="curso"] .course-detail-module.is-complete .course-detail-module__state { color: #17623b; }
 body[data-page="curso"] .course-detail-module.is-current .course-detail-module__state { color: #155d3b; }
 body[data-page="curso"] .course-detail-module-empty { padding: 15px; color: var(--text-secondary); font-size: 14px; }
-body[data-page="curso"] .app-nav-bottom__link { min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 9px; color: var(--text-secondary); font-size: 11px; font-weight: 650; text-decoration: none; }
-body[data-page="curso"] .app-nav-bottom__link svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-body[data-page="curso"] .app-nav-bottom__link.is-active { color: #155d3b; background: #e7f3e8; }
-
 @media (max-width: 780px) {
   body[data-page="curso"] .topbar__context { display: none; }
   body[data-page="curso"] .app-navigation { display: none; }
@@ -2475,8 +2495,6 @@ body[data-page="curso"] .app-nav-bottom__link.is-active { color: #155d3b; backgr
   body[data-page="curso"] .course-detail-action { width: 100%; }
   body[data-page="curso"] .course-detail-modules-disclosure > summary { min-height: 54px; padding-inline: 15px; font-size: 16px; }
   body[data-page="curso"] .course-detail-modules { padding-inline: 10px; }
-  body[data-page="curso"] .app-nav-bottom { position: fixed; z-index: 30; right: 0; bottom: 0; left: 0; display: grid; grid-template-columns: repeat(3, 1fr); padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border-subtle); background: rgb(255 255 255 / 97%); }
-  body[data-page="curso"] .page-main { padding-bottom: 98px; }
 }
 
 /* Selector de cursos: catálogo visual y adaptable, con las mismas acciones existentes. */
@@ -2698,8 +2716,6 @@ body[data-page="cursos"] .course-card__action { min-width: 154px; width: auto; m
 body[data-page="cursos"] .course-card__action:hover:not(:disabled) { background: #14623d; }
 body[data-page="cursos"] .course-empty { padding: 42px 20px; border: 1px solid var(--border-subtle); border-radius: 14px; background: white; text-align: center; }
 body[data-page="cursos"] .course-empty h4 { font-size: 22px; }
-body[data-page="cursos"] .app-nav-bottom { display: none; }
-
 @media (max-width: 640px) {
   body[data-page="cursos"] .topbar { min-height: 62px; }
   body[data-page="cursos"] .topbar__inner { min-height: 62px; }
@@ -2725,10 +2741,6 @@ body[data-page="cursos"] .app-nav-bottom { display: none; }
   body[data-page="cursos"] .course-card__description { font-size: 14px; }
   body[data-page="cursos"] .course-card__meta { padding-top: 12px; font-size: 13px; }
   body[data-page="cursos"] .course-card__action { width: 100%; margin-top: 15px; }
-  body[data-page="cursos"] .app-nav-bottom { position: fixed; z-index: 30; right: 0; bottom: 0; left: 0; display: grid; grid-template-columns: repeat(3, 1fr); padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); border-top: 1px solid var(--border-subtle); background: rgb(255 255 255 / 97%); }
-  body[data-page="cursos"] .app-nav-bottom__link { min-height: 52px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 9px; color: var(--text-secondary); font-size: 11px; font-weight: 650; text-decoration: none; }
-  body[data-page="cursos"] .app-nav-bottom__link svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
-  body[data-page="cursos"] .app-nav-bottom__link.is-active { color: #155d3b; background: #e7f3e8; }
 }
 
 @media (max-width: 900px) {
@@ -3424,6 +3436,7 @@ body[data-page="privacidad"] .privacy-back-button { min-height: 45px; width: fit
 /* Cabecera y navegación móvil compartidas por todas las pantallas del alumno. */
 @media (max-width: 780px) {
   body:not([data-page="login"]) .topbar { min-height: 64px; }
+  body:not([data-page="login"]) .topbar__inner { position: relative; z-index: 70; }
   body:not([data-page="login"]) .topbar__inner {
     width: calc(100% - 32px);
     min-height: 64px;
@@ -3431,45 +3444,5 @@ body[data-page="privacidad"] .privacy-back-button { min-height: 45px; width: fit
   }
   body:not([data-page="login"]) .topbar__context,
   body:not([data-page="login"]) .app-navigation { display: none; }
-  body:not([data-page="login"]) .app-nav-bottom {
-    position: fixed;
-    z-index: 30;
-    right: 0;
-    bottom: 0;
-    left: 0;
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    padding: 8px 12px calc(8px + env(safe-area-inset-bottom));
-    border-top: 1px solid var(--border-subtle);
-    background: rgb(255 255 255 / 97%);
-  }
-  body:not([data-page="login"]) .app-nav-bottom__link {
-    min-height: 52px;
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    justify-content: center;
-    gap: 2px;
-    border-radius: 9px;
-    color: var(--text-secondary);
-    font-size: 11px;
-    font-weight: 650;
-    text-decoration: none;
-  }
-  body:not([data-page="login"]) .app-nav-bottom__link svg {
-    width: 20px;
-    height: 20px;
-    fill: none;
-    stroke: currentColor;
-    stroke-width: 1.7;
-    stroke-linecap: round;
-    stroke-linejoin: round;
-  }
-  body:not([data-page="login"]) .app-nav-bottom__link.is-active {
-    color: #155d3b;
-    background: #e7f3e8;
-  }
-  body:not([data-page="login"]) .page-main {
-    padding-bottom: calc(104px + env(safe-area-inset-bottom));
-  }
+  body:not([data-page="login"]) .app-mobile-menu { display: block; }
 }

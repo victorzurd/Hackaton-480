@@ -40,6 +40,7 @@ services:
       PODCAST_VOZ_LUCIA: ${PODCAST_VOZ_LUCIA:-Leda}
       PODCAST_VOZ_MARIO: ${PODCAST_VOZ_MARIO:-Puck}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:5173}
+      PUBLIC_BASE_URL: ${PUBLIC_BASE_URL:-}
       VOZ_URL: http://voz:5000
     ports:
       - "127.0.0.1:${API_PORT:-3000}:3000"

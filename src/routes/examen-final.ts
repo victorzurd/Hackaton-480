@@ -1,9 +1,13 @@
 import { Router, type Request, type Response } from "express";
 import type { Pool } from "pg";
+import { emitirCertificado } from "../certificados/servicio";
 import { evaluarExamenFinal, type RespuestaExamenFinal } from "../ia/itinerario/evaluar-final";
 import { crearReelDesdeRespuesta } from "../reels/servicio";
 
-export function createFinalAssessmentRouter(db: Pool) {
+export function createFinalAssessmentRouter(
+  db: Pool,
+  evaluateFinalAssessment: typeof evaluarExamenFinal = evaluarExamenFinal,
+) {
   const router = Router({ mergeParams: true });
   const validId = (value: string) => /^\d{1,19}$/.test(value) && BigInt(value) <= 9_223_372_036_854_775_807n;
 
@@ -121,7 +125,23 @@ export function createFinalAssessmentRouter(db: Pool) {
            WHERE r.intento_id = $1 AND r.es_correcta = FALSE ORDER BY p.id`, [intentoId],
         );
         const score = Number(attempt.rows[0].puntuacion ?? 0);
+        let certificado: { codigo: string } | null = null;
+        if (score >= 70) {
+          const client = await db.connect();
+          try {
+            await client.query("BEGIN");
+            const issued = await emitirCertificado(client, response.locals.alumnoId, courseId);
+            await client.query("COMMIT");
+            certificado = issued ? { codigo: issued.codigo_verificacion } : null;
+          } catch (error) {
+            await client.query("ROLLBACK");
+            throw error;
+          } finally {
+            client.release();
+          }
+        }
         response.json({ completado: true, aprobado: score >= 70, puntuacion: score, minimo: 70,
+          certificado,
           temasAReforzar: missed.rows.map((row) => `${row.concepto ?? "Concepto"}: ${row.explicacion ?? "Conviene repasarlo."}`), resultados: [] });
         return;
       }
@@ -135,25 +155,43 @@ export function createFinalAssessmentRouter(db: Pool) {
          WHERE ep.evaluacion_id = $1 ORDER BY ep.orden`, [attempt.rows[0].evaluacion_id, intentoId],
       );
       if (!rows.rowCount || rows.rows.some((row) => !row.respuesta_id)) { response.status(400).json({ error: "Responde todas las preguntas antes de terminar." }); return; }
-      const decisions = await evaluarExamenFinal(rows.rows);
+      const decisions = await evaluateFinalAssessment(rows.rows);
       const byQuestion = new Map(decisions.map((item) => [item.preguntaId, item]));
       const score = Math.round(100 * decisions.filter((item) => item.correcta).length / decisions.length);
       const aprobado = score >= 70;
       const client = await db.connect();
+      let certificado: { codigo: string } | null = null;
       try {
         await client.query("BEGIN");
         const locked = await client.query<{ estado: string }>(`SELECT estado FROM academy.intentos_evaluacion WHERE id = $1 AND alumno_id = $2 FOR UPDATE`, [intentoId, response.locals.alumnoId]);
         if (!locked.rowCount || locked.rows[0].estado !== "en_curso") { await client.query("ROLLBACK"); response.status(409).json({ error: "Este intento del examen final ya no está disponible." }); return; }
+        if (aprobado) {
+          const enrollment = await client.query(
+            `UPDATE academy.matriculas SET estado = 'finalizado'
+             WHERE alumno_id = $1 AND curso_id = $2 AND estado = 'activo'
+             RETURNING alumno_id`,
+            [response.locals.alumnoId, courseId],
+          );
+          if (!enrollment.rowCount) {
+            await client.query("ROLLBACK");
+            response.status(409).json({ error: "La matrícula ya no está activa; no se ha emitido ningún certificado." });
+            return;
+          }
+        }
         await client.query(`UPDATE academy.respuestas r SET es_correcta = decision.correcta FROM jsonb_to_recordset($2::jsonb) AS decision(pregunta_id bigint, correcta boolean) WHERE r.intento_id = $1 AND r.pregunta_id = decision.pregunta_id`, [intentoId, JSON.stringify(decisions.map((d) => ({ pregunta_id: d.preguntaId, correcta: d.correcta })))]);
         await client.query(`UPDATE academy.intentos_evaluacion SET estado = 'completado', puntuacion = $2, fecha_fin = CURRENT_TIMESTAMP WHERE id = $1`, [intentoId, score]);
-        if (aprobado) await client.query(`UPDATE academy.matriculas SET estado = 'finalizado' WHERE alumno_id = $1 AND curso_id = $2 AND estado = 'activo'`, [response.locals.alumnoId, courseId]);
+        if (aprobado) {
+          const issued = await emitirCertificado(client, response.locals.alumnoId, courseId);
+          if (!issued) throw new Error("No se pudo emitir el certificado para la matrícula finalizada.");
+          certificado = { codigo: issued.codigo_verificacion };
+        }
         await client.query("COMMIT");
       } catch (error) { await client.query("ROLLBACK"); throw error; } finally { client.release(); }
       for (const row of rows.rows) if (!byQuestion.get(row.preguntaId)!.correcta) {
         try { await crearReelDesdeRespuesta(db, response.locals.alumnoId, row.respuesta_id); }
         catch (error) { console.error("No se pudo preparar un reel del examen final:", error); }
       }
-      response.json({ completado: true, aprobado, puntuacion: score, minimo: 70,
+      response.json({ completado: true, aprobado, puntuacion: score, minimo: 70, certificado,
         temasAReforzar: decisions.filter((d) => !d.correcta).map((d) => {
           const question = rows.rows.find((row) => row.preguntaId === d.preguntaId);
           return `${question?.concepto ?? question?.contenidoTitulo ?? "Concepto"}: ${d.feedback}`;

@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f5f6f3" />
+    <meta name="description" content="Certificado de finalización emitido por 480 Academy." />
+    <title>Certificado · 480 Academy</title>
+    <link rel="stylesheet" href="/certificado.css" />
+    <script type="module" src="/dist/certificado.js"></script>
+  </head>
+  <body data-certificate-mode="print">
+    <header class="certificate-topbar">
+      <a class="certificate-wordmark" href="/">480 Academy</a>
+      <a class="certificate-back" href="/cursos.html">Volver a mis cursos</a>
+    </header>
+    <main class="certificate-shell">
+      <p id="certificate-status" class="certificate-status" role="status" aria-live="polite">Comprobando el certificado…</p>
+      <article id="certificate-card" class="certificate-card" hidden>
+        <div class="certificate-card__brand">
+          <img src="/assets/logo_480.svg" alt="" />
+          <span>480 Academy</span>
+        </div>
+        <p class="certificate-kicker">CERTIFICADO DE FINALIZACIÓN</p>
+        <h1 id="certificate-course"></h1>
+        <p class="certificate-award">Se concede a</p>
+        <h2 id="certificate-student"></h2>
+        <p class="certificate-copy">por completar el itinerario formativo y superar la evaluación final del curso.</p>
+        <div class="certificate-details">
+          <div>
+            <span>Emitido por</span>
+            <strong>480 Academy</strong>
+          </div>
+          <div>
+            <span>Fecha de emisión</span>
+            <strong id="certificate-date"></strong>
+          </div>
+        </div>
+        <p id="certificate-note" class="certificate-note"></p>
+        <aside class="certificate-check">
+          <img id="certificate-qr" alt="Código QR para verificar este certificado" />
+          <div>
+            <strong>Verifica este certificado</strong>
+            <p>Escanea el código QR o abre la página de verificación.</p>
+            <a id="certificate-verify-link" href="#" target="_blank" rel="noopener">Verificar en línea</a>
+            <p class="certificate-reference">Código: <code id="certificate-code"></code></p>
+          </div>
+        </aside>
+      </article>
+      <section id="certificate-error" class="certificate-error" hidden>
+        <span aria-hidden="true">!</span>
+        <h1>No se pudo cargar el certificado</h1>
+        <p id="certificate-error-copy">Comprueba el enlace o vuelve a tus cursos e inténtalo de nuevo.</p>
+      </section>
+      <div id="certificate-actions" class="certificate-actions" hidden>
+        <button id="certificate-print" class="certificate-button" type="button">Imprimir o guardar como PDF</button>
+        <a class="certificate-secondary" href="/cursos.html">Volver a mis cursos</a>
+      </div>
+    </main>
+    <footer class="certificate-footer">480 Academy · Certificado verificable en línea</footer>
+  </body>
+</html>

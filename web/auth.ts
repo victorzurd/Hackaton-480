@@ -168,6 +168,7 @@ const courseDetailProgressValue = byId<HTMLElement>("course-detail-progress-valu
 const courseDetailProgressTrack = byId<HTMLDivElement>("course-detail-progress-track");
 const courseDetailProgressFill = byId<HTMLSpanElement>("course-detail-progress-fill");
 const courseDetailFinalStatus = byId<HTMLParagraphElement>("course-detail-final-status");
+const courseDetailCertificate = byId<HTMLAnchorElement>("course-detail-certificate");
 const courseDetailNextCopy = byId<HTMLParagraphElement>("course-detail-next-copy");
 const courseDetailAction = byId<HTMLButtonElement>("course-detail-action");
 const courseDetailModules = byId<HTMLOListElement>("course-detail-modules");
@@ -192,6 +193,8 @@ const assessmentProgressFill = byId<HTMLSpanElement>("assessment-progress-fill")
 const assessmentPrevious = byId<HTMLButtonElement>("assessment-previous");
 const assessmentNext = byId<HTMLButtonElement>("assessment-next");
 const assessmentComplete = byId<HTMLElement>("assessment-complete");
+const assessmentCertificatePanel = byId<HTMLElement>("assessment-certificate-panel");
+const assessmentCertificateLink = byId<HTMLAnchorElement>("assessment-certificate-link");
 const assessmentResultCopy = byId<HTMLElement>("assessment-result-copy");
 const assessmentOrderCopy = byId<HTMLElement>("assessment-order-copy");
 const assessmentMasteredWrap = byId<HTMLElement>("assessment-mastered-wrap");
@@ -1044,7 +1047,7 @@ async function grabarYTranscribirRespuesta(
     if (!audio) {
       setAssessmentVoiceButtonLabel(button, "Responder hablando");
       setAssessmentMascotState("reposo");
-      assessmentMessage.textContent = "No he detectado voz. Acerca el micrófono, habla con un poco más de volumen y vuelve a intentarlo.";
+      assessmentMessage.textContent = "No llega señal de audio del micrófono. Comprueba el nivel de entrada del dispositivo y vuelve a intentarlo.";
       assessmentMessage.setAttribute("role", "alert");
       return;
     }
@@ -1153,7 +1156,7 @@ function iniciarDictadoDelNavegador(
       "service-not-allowed": "Este navegador o dispositivo no ofrece el servicio de dictado. Puedes responder por escrito.",
       "audio-capture": "No se encuentra un micrófono disponible. Comprueba el micrófono y sus permisos, o responde por escrito.",
       network: "El servicio de dictado no ha podido conectarse. Comprueba la conexión a Internet y vuelve a intentarlo, o responde por escrito.",
-      "no-speech": "No se ha detectado voz. Acerca el micrófono, habla después de que empiece la escucha y vuelve a intentarlo.",
+      "no-speech": "El dictado del navegador no detectó voz. Comprueba el nivel de entrada del micrófono y vuelve a intentarlo.",
       "language-not-supported": "El dictado en español no está disponible en este navegador. Puedes responder por escrito.",
     };
     if (event.error === "aborted") {
@@ -1192,6 +1195,7 @@ function iniciarDictadoDelNavegador(
 async function openInitialAssessment(course: Course): Promise<void> {
   activeAssessmentKind = "inicial";
   stopAssessmentSpeech();
+  assessmentCertificatePanel.hidden = true;
   if (!accessToken) return;
   activeAssessmentCourse = course;
   courseHeaderContext.textContent = course.titulo;
@@ -1293,6 +1297,8 @@ async function startInitialAssessment(): Promise<void> {
 
 async function openFinalAssessment(course: Course): Promise<void> {
   if (!accessToken) return;
+  assessmentCertificatePanel.hidden = true;
+  assessmentCertificateLink.removeAttribute("href");
   activeAssessmentCourse = course;
   courseHeaderContext.textContent = course.titulo;
   window.scrollTo(0, 0);
@@ -1526,10 +1532,18 @@ async function submitFinalAssessment(): Promise<void> {
     });
     const result = (await response.json().catch(() => ({}))) as {
       error?: string; aprobado?: boolean; puntuacion?: number; minimo?: number; temasAReforzar?: string[];
+      certificado?: { codigo?: string } | null;
     };
     if (response.status === 401) { expireSession(); return; }
     if (!response.ok) throw new Error(result.error ?? "No se pudo revisar el examen final.");
     const passed = result.aprobado === true;
+    const certificateCode = result.certificado?.codigo;
+    assessmentCertificatePanel.hidden = !passed || !certificateCode;
+    if (passed && certificateCode) {
+      assessmentCertificateLink.href = `/certificado.html?curso=${encodeURIComponent(activeAssessmentCourse.id)}&codigo=${encodeURIComponent(certificateCode)}`;
+    } else {
+      assessmentCertificateLink.removeAttribute("href");
+    }
     if (passed) activeAssessmentCourse.estado = "finalizado";
     assessmentActive.hidden = true;
     assessmentComplete.hidden = false;
@@ -1911,6 +1925,23 @@ function setCourseDetailAction(label: string, action: () => void): void {
   courseDetailAction.onclick = action;
 }
 
+async function loadCourseCertificate(courseId: string): Promise<void> {
+  if (!accessToken) return;
+  try {
+    const response = await fetch(`/api/courses/${encodeURIComponent(courseId)}/certificate`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+    });
+    if (response.status === 401) { expireSession(); return; }
+    if (!response.ok) return;
+    const certificate = await response.json() as { codigo?: string; estado?: string };
+    if (certificate.estado !== "valido" || typeof certificate.codigo !== "string") return;
+    courseDetailCertificate.href = `/certificado.html?curso=${encodeURIComponent(courseId)}&codigo=${encodeURIComponent(certificate.codigo)}`;
+    courseDetailCertificate.hidden = false;
+  } catch {
+    // El curso sigue siendo consultable si falla la carga opcional del certificado.
+  }
+}
+
 async function openCourseDetail(course: Course): Promise<void> {
   if (!accessToken) return;
   activeAssessmentCourse = course;
@@ -1933,6 +1964,8 @@ async function openCourseDetail(course: Course): Promise<void> {
   courseDetailStatus.removeAttribute("role");
   courseDetailProgress.hidden = true;
   courseDetailFinalStatus.hidden = true;
+  courseDetailCertificate.hidden = true;
+  courseDetailCertificate.removeAttribute("href");
   courseDetailNextCopy.textContent = "";
   courseDetailAction.textContent = "Cargando curso…";
   courseDetailAction.disabled = true;
@@ -2016,6 +2049,7 @@ async function openCourseDetail(course: Course): Promise<void> {
       courseDetailState.className = "course-detail-state course-detail-state--complete";
       courseDetailFinalStatus.textContent = "✓ Evaluación oral final: completada";
       courseDetailFinalStatus.hidden = false;
+      await loadCourseCertificate(course.id);
       courseDetailNextCopy.textContent = "Has finalizado el curso. Revisa tu progreso y vuelve a los materiales cuando quieras.";
       setCourseDetailAction("Revisar mi progreso", () => void openItinerary(course));
       return;

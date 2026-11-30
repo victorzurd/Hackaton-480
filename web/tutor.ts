@@ -656,7 +656,7 @@ async function escucharConServidor(alEscribir: (texto: string) => void): Promise
     const audio = await grabacion.resultado;
     grabacion = null;
     if (!audio) {
-      anadirMensaje("error", "No he detectado voz. Acerca el micrófono y habla después de que empiece la escucha.");
+      anadirMensaje("error", "No llega señal de audio del micrófono. Comprueba el nivel de entrada del dispositivo y vuelve a intentarlo.");
       return "";
     }
     estado("pensando", "Transcribiendo…");
@@ -714,7 +714,7 @@ function escucharConNavegador(alEscribir: (texto: string) => void): Promise<stri
         // El reconocimiento de Chrome se hace en servidores de Google.
         anadirMensaje("error", "El navegador no consigue conectar con su servicio de voz. Puedes escribir tu pregunta.");
       } else if (evento.error === "no-speech") {
-        anadirMensaje("error", "No he detectado voz. Acerca el micrófono y vuelve a intentarlo.");
+        anadirMensaje("error", "El dictado del navegador no detectó voz. Comprueba el nivel de entrada del micrófono y vuelve a intentarlo.");
       } else {
         anadirMensaje("error", "El navegador no pudo transcribir la voz. Puedes escribir tu pregunta.");
       }

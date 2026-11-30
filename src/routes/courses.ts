@@ -103,6 +103,51 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
     }
   });
 
+  router.get("/:courseId/certificate", async (request: Request, response: Response) => {
+    const courseId = request.params.courseId;
+    if (!isValidDatabaseId(courseId)) {
+      response.status(400).json({ error: "El curso indicado no es válido." });
+      return;
+    }
+
+    try {
+      const result = await db.query<{
+        codigo_verificacion: string;
+        alumno_nombre: string;
+        curso_titulo: string;
+        fecha_emision: Date | string;
+        estado: "valido" | "revocado";
+      }>(
+        `SELECT certificado.codigo_verificacion, certificado.alumno_nombre,
+                certificado.curso_titulo, certificado.fecha_emision, certificado.estado
+         FROM academy.certificados certificado
+         JOIN academy.matriculas matricula
+           ON matricula.alumno_id = certificado.alumno_id
+          AND matricula.curso_id = certificado.curso_id
+          AND matricula.estado = 'finalizado'
+         WHERE certificado.alumno_id = $1 AND certificado.curso_id = $2`,
+        [response.locals.alumnoId, courseId],
+      );
+      if (!result.rows[0]) {
+        response.status(404).json({ error: "Todavía no hay un certificado para este curso." });
+        return;
+      }
+
+      const certificate = result.rows[0];
+      response.setHeader("Cache-Control", "no-store");
+      response.json({
+        codigo: certificate.codigo_verificacion,
+        alumnoNombre: certificate.alumno_nombre,
+        cursoTitulo: certificate.curso_titulo,
+        fechaEmision: certificate.fecha_emision,
+        estado: certificate.estado,
+      });
+    } catch (error) {
+      console.error("Error al consultar el certificado del alumno:", error);
+      response.status(500).json({ error: "No se pudo cargar el certificado." });
+    }
+  });
+
   router.use("/:courseId/final-assessment", createFinalAssessmentRouter(db));
 
   router.get("/:courseId/lessons/:contentId", async (request: Request, response: Response) => {

@@ -8,7 +8,7 @@ El tutor habla y escucha en castellano con un servicio **local**: el contenedor 
 | [whisper.cpp](https://github.com/ggml-org/whisper.cpp) (C++) | Transcribe lo que dice el alumno (modelo `base-q5_1`) | ~60 MB |
 | `voz/servidor.py` | Puente HTTP, solo con la librería estándar de Python | — |
 
-La imagen ocupa unos **500 MB**. Los dos modelos se quedan cargados en memoria (Piper como proceso fijo y `whisper-server`), así que usa unos **300 MB de RAM**.
+La imagen ocupa unos **500 MB**. Los dos modelos de voz se quedan cargados en memoria (Piper como proceso fijo y `whisper-server`), así que usa unos **300 MB de RAM**.
 
 ## Cómo levantarlo
 
@@ -31,7 +31,7 @@ Navegador ──WAV──▶ API /api/tutor/voz/escuchar ──▶ voz (whisper.
 Navegador ◀──WAV── API /api/tutor/voz/hablar   ◀── voz (Piper)       ◀── frase
 ```
 
-- El navegador graba el micro y detecta cuándo dejas de hablar. Envía un WAV de 16 kHz, así que no hace falta ffmpeg.
+- El navegador captura el audio sin cancelación de eco ni reducción de ruido, activa la ganancia automática y aplica una amplificación limitada a señales débiles. Detecta las pausas para terminar la grabación y envía el audio completo como WAV de 16 kHz.
 - La respuesta se lee **frase a frase**. Mientras suena una frase se pide el audio de la siguiente.
 - El servicio `voz` **no publica puertos**: solo lo usa la API. Las rutas exigen sesión de alumno y tienen límite por minuto.
 

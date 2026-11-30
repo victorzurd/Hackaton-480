@@ -1467,6 +1467,11 @@ a.itinerary-lesson__title:hover { text-decoration: underline; text-underline-off
 .assessment-mastered-wrap h4 { margin: 0 0 8px; font-size: 14px; }
 .assessment-mastered-wrap ul { display: grid; gap: 6px; margin: 0; padding-left: 20px; color: var(--text-secondary); font-size: 14px; }
 .assessment-complete .button { width: min(360px, 100%); }
+.assessment-certificate-panel { width: min(560px, 100%); margin: 0 auto 24px; padding: 20px; border: 1px solid #d5e7d7; border-radius: 14px; background: #f3f9f1; }
+.assessment-certificate-panel[hidden] { display: none; }
+.assessment-certificate-panel h4 { margin: 0; color: #194b32; font-size: 17px; }
+.assessment-certificate-panel p { margin: 8px auto 16px; color: var(--text-secondary); font-size: 13px; line-height: 1.5; }
+.assessment-certificate-panel .button { display: inline-flex; min-height: 46px; align-items: center; justify-content: center; padding: 0 18px; text-decoration: none; }
 
 @media (max-width: 780px) {
   .page-main { min-height: auto; padding: 26px 20px 32px; }
@@ -2027,6 +2032,9 @@ body[data-page="login"] .choice-panel--consent { background: white; }
 body[data-page="login"] .check-row input[type="checkbox"] { accent-color: #155d47; }
 body[data-page="login"] .privacy-note { border: 1px solid var(--border-subtle); border-radius: 12px; color: var(--text-secondary); background: var(--surface-soft); }
 body[data-page="login"] .page-footer { width: min(1080px, calc(100% - 40px)); }
+body[data-page="login"] .auth-certificate-link { margin: 18px 0 0; color: var(--text-secondary); font-size: 13px; line-height: 1.5; text-align: center; }
+body[data-page="login"] .auth-certificate-link a { color: #175e3c; font-weight: 700; text-underline-offset: 3px; }
+body[data-page="login"] .auth-certificate-link a:hover { color: #124a30; }
 
 @media (max-width: 780px) {
   body[data-page="login"] .topbar { display: block; min-height: 64px; color: var(--text-primary); background: white; border-bottom: 1px solid var(--border-subtle); }
@@ -2463,6 +2471,9 @@ body[data-page="curso"] .course-detail-progress__heading span { color: var(--tex
 body[data-page="curso"] .course-detail-progress__track { height: 8px; overflow: hidden; margin-top: 12px; border-radius: 99px; background: #dfe7df; }
 body[data-page="curso"] .course-detail-progress__track span { display: block; height: 100%; border-radius: inherit; background: #187a4a; transition: width 180ms ease; }
 body[data-page="curso"] .course-detail-final-status { margin: 14px 0 0; color: #17623b; font-size: 14px; font-weight: 700; }
+body[data-page="curso"] .course-detail-certificate { display: inline-flex; min-height: 40px; align-items: center; margin-top: 10px; padding: 0 13px; border: 1px solid #b8d5bd; border-radius: 8px; color: #175e3c; background: #f3f9f1; font-size: 13px; font-weight: 750; text-decoration: none; }
+body[data-page="curso"] .course-detail-certificate:hover { background: #eaf5e7; }
+body[data-page="curso"] .course-detail-certificate[hidden] { display: none; }
 body[data-page="curso"] .course-detail-next-copy { max-width: 58ch; margin: 23px 0 0; color: var(--text-secondary); font-size: 15px; line-height: 1.55; }
 body[data-page="curso"] .course-detail-action { width: min(100%, 360px); min-height: 52px; margin-top: 20px; border-radius: 10px; color: white; background: #175e3c; }
 body[data-page="curso"] .course-detail-action:hover:not(:disabled) { background: #124a30; }

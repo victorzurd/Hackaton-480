@@ -7,6 +7,7 @@ import { pool } from "./db/pool";
 import { apiErrorHandler } from "./http/api-error-handler";
 import { createAuthRouter } from "./routes/auth";
 import { createCoursesRouter } from "./routes/courses";
+import { createCertificatesRouter } from "./routes/certificados";
 import { createPodcastsRouter } from "./routes/podcasts";
 import { createReelsRouter } from "./routes/reels";
 import { createTutorRouter } from "./routes/tutor";
@@ -102,6 +103,10 @@ async function start(): Promise<void> {
   app.use(
     "/api/auth",
     createAuthRouter({ db: pool, jwtSecret, dummyPasswordHash }),
+  );
+  app.use(
+    "/api/certificates",
+    createCertificatesRouter({ db: pool, publicOrigin: process.env.PUBLIC_BASE_URL }),
   );
   app.use(
     "/api/courses/:courseId/lessons/:contentId/video-quizzes",

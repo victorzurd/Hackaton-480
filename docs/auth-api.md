@@ -107,6 +107,15 @@ El examen inicial CS50P es material de práctica original en español: tiene die
 
 Las actividades del curso CS50P son de ordenar pasos y relacionar varios conceptos, no de selección entre respuestas. Las respuestas incorrectas incluyen explicación y concepto, y crean recomendaciones persistentes enlazadas al vídeo y al minuto disponible. El intento queda registrado con puntuación. La evaluación es no oral y no sustituye la evaluación oral final del curso.
 
+## Certificados de finalización
+
+- `POST /api/courses/:courseId/final-assessment/submit` emite un certificado cuando la evaluación final se aprueba con al menos un 70 % y la matrícula pasa a `finalizado`. El código se crea en la misma transacción y un alumno solo recibe un certificado por curso.
+- `GET /api/courses/:courseId/certificate` requiere la sesión del alumno y solo devuelve su certificado para ese curso. La página `/certificado.html` lo presenta para imprimir o guardar como PDF.
+- `POST /api/certificates/verify` es público y recibe `{ "codigo": "…", "nombre": "…" }`. Solo informa de que es válido si coinciden el código y el nombre. Ignora diferencias entre mayúsculas, acentos y espacios repetidos. Si no coinciden, devuelve el mismo resultado aunque el código no exista.
+- `GET /api/certificates/qr/:code.svg` genera el QR que abre `/verificar.html` con el código rellenado. El usuario debe introducir el nombre del certificado para completar la comprobación.
+
+La verificación pública no revela el nombre del titular por código. Al coincidir, muestra el curso, el emisor y la fecha, pero no la nota ni las respuestas. Esta demo consulta el registro PostgreSQL de 480 Academy: no es una credencial criptográficamente firmada ni equivale a una titulación oficial o acreditación externa.
+
 ## Reels de repaso
 
 Requieren `Authorization: Bearer <token>` y solo devuelven los reels del alumno autenticado. Funcionamiento del agente en [IA/reels.md](IA/reels.md).

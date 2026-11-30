@@ -9,12 +9,12 @@
  */
 
 const MUESTREO = 16_000;
-// Muchos micrófonos de portátil entregan una señal bastante baja. Un umbral de
-// 0,015 descartaba conversaciones normales; se usa uno menor y se deja que el
-// silencio posterior determine el final de la frase.
-const UMBRAL_VOZ = 0.006;
-const SILENCIO_FINAL_MS = 1_100; // silencio tras hablar que da la frase por terminada
-const ESPERA_MAXIMA_MS = 8_000; // si no dice nada en este tiempo, se deja de escuchar
+// El nivel de entrada cambia mucho entre micrófonos y navegadores. Mantener el
+// umbral bajo evita que una voz real se descarte por tener poca ganancia.
+const UMBRAL_VOZ = 0.0007;
+const UMBRAL_SENAL = 0.00008;
+const SILENCIO_FINAL_MS = 2_000; // pausa tras hablar que da la frase por terminada
+const ESPERA_MAXIMA_MS = 12_000; // da más tiempo para empezar a hablar
 const DURACION_MAXIMA_MS = 30_000;
 
 let contextoCompartido: AudioContext | null = null;
@@ -58,9 +58,9 @@ export function mensajeErrorMicrofono(error: unknown): string {
 }
 
 export type Grabacion = {
-  /** WAV o null si no ha hablado (o se canceló). */
+  /** WAV o null si el micrófono no entregó audio (o se canceló). */
   resultado: Promise<Blob | null>;
-  /** Termina ya y devuelve lo grabado. */
+  /** Termina ya y devuelve lo grabado, aunque el detector no haya marcado voz. */
   parar(): void;
   /** Descarta la grabación. */
   cancelar(): void;
@@ -79,7 +79,7 @@ export async function grabarFrase(opciones: OpcionesGrabacion = {}): Promise<Gra
   const contexto = obtenerContextoAudio();
   if (contexto.state === "suspended") await contexto.resume();
   const flujo = await navigator.mediaDevices.getUserMedia({
-    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: true },
   });
   const fuente = contexto.createMediaStreamSource(flujo);
   // ScriptProcessor está obsoleto pero funciona en todos los navegadores y basta aquí.
@@ -89,19 +89,21 @@ export async function grabarFrase(opciones: OpcionesGrabacion = {}): Promise<Gra
   salidaSilenciosa.gain.value = 0;
   const inicio = performance.now();
   let haHablado = false;
+  let haySenal = false;
   let ultimaVoz = 0;
   let terminado = false;
   let resolver!: (blob: Blob | null) => void;
   const resultado = new Promise<Blob | null>((r) => (resolver = r));
 
-  function terminar(guardar: boolean): void {
+  function terminar(guardar: boolean, forzarAudio = false): void {
     if (terminado) return;
     terminado = true;
     procesador.disconnect();
     fuente.disconnect();
     salidaSilenciosa.disconnect();
     flujo.getTracks().forEach((pista) => pista.stop());
-    resolver(guardar && haHablado ? codificarWav(unir(trozos), contexto.sampleRate) : null);
+    const debeEnviar = guardar && trozos.length > 0 && (forzarAudio || haySenal);
+    resolver(debeEnviar ? codificarWav(unir(trozos), contexto.sampleRate) : null);
   }
 
   procesador.onaudioprocess = (evento) => {
@@ -112,6 +114,7 @@ export async function grabarFrase(opciones: OpcionesGrabacion = {}): Promise<Gra
     for (let i = 0; i < datos.length; i++) suma += datos[i] * datos[i];
     const nivel = Math.sqrt(suma / datos.length);
     opciones.alVolumen?.(Math.min(1, nivel * 12));
+    if (nivel > UMBRAL_SENAL) haySenal = true;
     const ahora = performance.now();
     if (nivel > UMBRAL_VOZ) {
       if (!haHablado) opciones.alHablar?.();
@@ -119,14 +122,14 @@ export async function grabarFrase(opciones: OpcionesGrabacion = {}): Promise<Gra
       ultimaVoz = ahora;
     }
     if (haHablado && ahora - ultimaVoz > SILENCIO_FINAL_MS) terminar(true);
-    else if (!haHablado && ahora - inicio > ESPERA_MAXIMA_MS) terminar(false);
+    else if (!haHablado && ahora - inicio > ESPERA_MAXIMA_MS) terminar(haySenal);
     else if (ahora - inicio > DURACION_MAXIMA_MS) terminar(true);
   };
   fuente.connect(procesador);
   procesador.connect(salidaSilenciosa);
   salidaSilenciosa.connect(contexto.destination); // procesa el audio sin reproducir el micrófono
 
-  return { resultado, parar: () => terminar(true), cancelar: () => terminar(false) };
+  return { resultado, parar: () => terminar(true, true), cancelar: () => terminar(false) };
 }
 
 function unir(trozos: Float32Array[]): Float32Array {
@@ -144,12 +147,16 @@ function codificarWav(muestras: Float32Array, muestreoOriginal: number): Blob {
   const factor = muestreoOriginal / MUESTREO;
   const longitud = Math.floor(muestras.length / factor);
   const pcm = new Int16Array(longitud);
+  let pico = 0;
+  for (const muestra of muestras) pico = Math.max(pico, Math.abs(muestra));
+  // Sube la señal de voz lejana, con un límite para no disparar el ruido de fondo.
+  const ganancia = pico > 0 ? Math.min(12, 0.7 / pico) : 1;
   for (let i = 0; i < longitud; i++) {
     const desde = Math.floor(i * factor);
     const hasta = Math.min(muestras.length, Math.floor((i + 1) * factor));
     let suma = 0;
     for (let j = desde; j < hasta; j++) suma += muestras[j];
-    const valor = Math.max(-1, Math.min(1, suma / Math.max(1, hasta - desde)));
+    const valor = Math.max(-1, Math.min(1, (suma / Math.max(1, hasta - desde)) * ganancia));
     pcm[i] = valor < 0 ? valor * 0x8000 : valor * 0x7fff;
   }
   const cabecera = new DataView(new ArrayBuffer(44));

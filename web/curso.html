@@ -60,6 +60,7 @@
                     </div>
                     <div id="course-detail-progress-track" class="course-detail-progress__track" role="progressbar" aria-label="Progreso del curso" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="course-detail-progress-fill"></span></div>
                     <p id="course-detail-final-status" class="course-detail-final-status" hidden></p>
+                    <a id="course-detail-certificate" class="course-detail-certificate" href="#" hidden>Descargar certificado</a>
                   </div>
                   <p id="course-detail-next-copy" class="course-detail-next-copy"></p>
                   <button id="course-detail-action" class="button button--primary course-detail-action" type="button" disabled>Continuar</button>
@@ -181,6 +182,11 @@
                   <h4>Conceptos que conviene repasar</h4>
                   <div id="assessment-final-feedback-list" class="assessment-final-review__items"></div>
                 </div>
+                <section id="assessment-certificate-panel" class="assessment-certificate-panel" aria-label="Certificado del curso" hidden>
+                  <h4>Tu certificado está listo</h4>
+                  <p>Descárgalo como PDF y comparte el código QR para que puedan verificarlo.</p>
+                  <a id="assessment-certificate-link" class="button button--secondary" href="#">Descargar certificado</a>
+                </section>
                 <div id="assessment-mastered-wrap" class="assessment-mastered-wrap" hidden>
                   <h4>Contenidos que ya dominas</h4>
                   <ul id="assessment-mastered-list"></ul>

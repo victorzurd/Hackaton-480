@@ -1,16 +1,18 @@
-type NavItem = { id: "home" | "tutor" | "profile"; label: string; href: string; path: string };
+type NavItem = { id: "home" | "tutor" | "profile" | "certificates"; label: string; href: string; path: string };
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 const ITEMS: NavItem[] = [
   { id: "home", label: "Inicio", href: "/cursos.html", path: "M3 10.5 12 3l9 7.5M5.5 9v11h13V9M9 20v-6h6v6" },
   { id: "tutor", label: "Tutor IA", href: "/tutor.html", path: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8L12 3Zm7 12 .9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15Z" },
   { id: "profile", label: "Perfil", href: "/perfil.html", path: "M20 21a8 8 0 0 0-16 0m8-10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" },
+  { id: "certificates", label: "Verificar certificado", href: "/verificar.html", path: "M7 3h8l5 5v13H7a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm8 0v5h5M9 14l2 2 4-4" },
 ];
 
 function currentSection(): NavItem["id"] {
   const page = document.body.dataset.page;
   if (page === "tutor") return "tutor";
   if (page === "perfil") return "profile";
+  if (page === "verificar-certificado") return "certificates";
   return "home";
 }
 

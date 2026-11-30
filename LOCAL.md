@@ -94,7 +94,7 @@ docker compose up --build -d
 
 La interfaz y la API quedan disponibles en `https://localhost` y en `http://localhost:3000`. El contenedor `api` ejecuta `npm run migrate` antes de iniciar la aplicación.
 
-El migrador ejecuta en cada arranque, en una transacción y en este orden: `001_auth_fields.sql`, `002_itinerarios_personalizados.sql`, `003_examen_inicial_curso.sql`, `004_podcasts_unicos.sql`, el seed `cs50p_demo.sql`, `004_tests_interactivos_video.sql`, `005_actividades_sin_opcion_multiple.sql`, `006_examen_final_curso.sql`, `007_palabras_clave_actividades.sql`, `008_cuestionarios_video.sql` y `009_catalog_metadata.sql`. El seed va antes de 004–007 porque estas modifican sus preguntas. Todas se pueden repetir sin error, también si el volumen de PostgreSQL ya existía.
+El migrador ejecuta en cada arranque, en una transacción y en este orden: `001_auth_fields.sql`, `002_itinerarios_personalizados.sql`, `003_examen_inicial_curso.sql`, `004_podcasts_unicos.sql`, el seed `cs50p_demo.sql`, `004_tests_interactivos_video.sql`, `005_actividades_sin_opcion_multiple.sql`, `006_examen_final_curso.sql`, `007_palabras_clave_actividades.sql`, `008_cuestionarios_video.sql`, `009_catalog_metadata.sql` y `010_certificados.sql`. El seed va antes de 004–007 porque estas modifican sus preguntas. Todas se pueden repetir sin error, también si el volumen de PostgreSQL ya existía.
 
 El migrador no importa los cuestionarios sincronizados con vídeo: ver [docs/cuestionarios-video.md](docs/cuestionarios-video.md).
 
@@ -107,7 +107,7 @@ npm run migrate
 npm run dev
 ```
 
-En este modo la aplicación está en `http://localhost:3000`, sin HTTPS. Ejecuta `npm run migrate` antes de iniciar `npm run dev`.
+En este modo la aplicación está en `http://localhost:3000`, sin HTTPS. Ejecuta `npm run migrate` antes de iniciar `npm run dev`. `PUBLIC_BASE_URL` es opcional; si se configura, debe ser el origen público completo, por ejemplo `https://academia.ejemplo.com`, y se utilizará al generar los QR de los certificados.
 
 `npm run dev` compila el TypeScript de la interfaz e inicia la API con `NODE_ENV=development`. Para probar la pantalla de lección sin iniciar sesión, abre `http://localhost:3000/leccion.html?preview=1`. El preview solo se sirve en ese modo; `npm start` sin `NODE_ENV=development` y Docker (`NODE_ENV=production`) lo mantienen deshabilitado.
 

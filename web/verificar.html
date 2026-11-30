@@ -29,7 +29,7 @@
         <form id="certificate-verification-form" class="verification-form form-stack">
           <div class="field">
             <label for="certificate-code-input">Código del certificado</label>
-            <input id="certificate-code-input" name="codigo" type="text" inputmode="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="43" pattern="[A-Za-z0-9_-]{43}" aria-describedby="certificate-code-hint" placeholder="Código de 43 caracteres" required />
+            <input id="certificate-code-input" name="codigo" type="text" inputmode="text" autocomplete="off" autocapitalize="none" spellcheck="false" maxlength="200" pattern="[A-Za-z0-9_\-]{43}" aria-describedby="certificate-code-hint" placeholder="Código de 43 caracteres" required />
             <p id="certificate-code-hint" class="field-hint">Lo encontrarás en el certificado o puedes abrir esta página desde su código QR.</p>
           </div>
           <div class="field">
@@ -43,6 +43,7 @@
           <div><dt>Curso</dt><dd id="certificate-course"></dd></div>
           <div><dt>Emisor</dt><dd>480 Academy</dd></div>
           <div><dt>Fecha de emisión</dt><dd id="certificate-date"></dd></div>
+          <div><dt>Válido hasta</dt><dd id="certificate-expiry"></dd></div>
           <div><dt>Código</dt><dd><code id="certificate-code"></code></dd></div>
         </dl>
         <p id="certificate-note" class="certificate-note" hidden></p>

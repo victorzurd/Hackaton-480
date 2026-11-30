@@ -113,6 +113,16 @@ Las actividades del curso CS50P son de ordenar pasos y relacionar varios concept
 - `GET /api/courses/:courseId/certificate` requiere la sesión del alumno y solo devuelve su certificado para ese curso. La página `/certificado.html` lo presenta para imprimir o guardar como PDF.
 - `POST /api/certificates/verify` es público y recibe `{ "codigo": "…", "nombre": "…" }`. Solo informa de que es válido si coinciden el código y el nombre. Ignora diferencias entre mayúsculas, acentos y espacios repetidos. Si no coinciden, devuelve el mismo resultado aunque el código no exista.
 - `GET /api/certificates/qr/:code.svg` genera el QR que abre `/verificar.html` con el código rellenado. El usuario debe introducir el nombre del certificado para completar la comprobación.
+- El código de verificación tiene 43 letras y números (los emitidos antes también podían llevar `_` y `-`, y se siguen aceptando).
+
+### Caducidad
+
+- Cada curso indica en `cursos.validez_certificado_meses` cuántos meses es válido su certificado. Si es `NULL`, no caduca; así está el curso CS50P de la demo.
+- Al emitir el certificado se guarda su `fecha_caducidad` (fecha de emisión + esos meses, o `NULL`). Cambiar la validez del curso no modifica los certificados ya emitidos.
+- `POST /api/certificates/verify` devuelve `fechaCaducidad` (`null` si no caduca). Si ya ha pasado, responde `valido: false` y `estado: "caducado"`. Un certificado revocado se muestra como `revocado` aunque también haya caducado.
+- `GET /api/courses/:courseId/certificate` devuelve `fechaCaducidad` y `caducado`. El alumno sigue viendo su certificado aunque haya caducado; en él aparece «Caducó el…».
+- Las páginas del certificado y de la verificación muestran «Válido hasta» con la fecha o «Sin caducidad».
+- Migración: `DataBase/migrations/011_caducidad_certificados.sql`.
 
 La verificación pública no revela el nombre del titular por código. Al coincidir, muestra el curso, el emisor y la fecha, pero no la nota ni las respuestas. Esta demo consulta el registro PostgreSQL de 480 Academy: no es una credencial criptográficamente firmada ni equivale a una titulación oficial o acreditación externa.
 

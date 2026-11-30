@@ -2,9 +2,13 @@ export {};
 
 type CertificateDetails = {
   valido: boolean;
-  estado: "valido" | "revocado" | "no_coincide";
+  estado: "valido" | "revocado" | "caducado" | "no_coincide";
   cursoTitulo?: string;
   fechaEmision?: string;
+  /** null si el certificado no caduca. */
+  fechaCaducidad?: string | null;
+  /** Solo en la vista del propio alumno. */
+  caducado?: boolean;
   codigo?: string;
   alumnoNombre?: string;
 };
@@ -18,10 +22,16 @@ const byId = <T extends HTMLElement>(id: string): T => {
 const printMode = document.body.dataset.certificateMode === "print";
 const search = new URLSearchParams(window.location.search);
 const code = search.get("codigo") ?? "";
+
+/** Deja solo los caracteres que puede tener un código de certificado (43; los antiguos admiten _ y -). */
+function limpiarCodigo(valor: string): string {
+  return valor.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 43);
+}
 const status = byId<HTMLParagraphElement>("certificate-status");
 const course = byId<HTMLElement>("certificate-course");
 const student = byId<HTMLElement>("certificate-student");
 const date = byId<HTMLElement>("certificate-date");
+const expiry = byId<HTMLElement>("certificate-expiry");
 const reference = byId<HTMLElement>("certificate-code");
 const note = byId<HTMLElement>("certificate-note");
 
@@ -69,6 +79,10 @@ function renderVerifiedCertificate(result: CertificateDetails, name: string): vo
   course.textContent = courseTitle;
   student.textContent = name;
   date.textContent = formatDate(result.fechaEmision ?? "");
+  const expired = result.estado === "caducado" || result.caducado === true;
+  expiry.textContent = result.fechaCaducidad
+    ? `${expired ? "Caducó el " : ""}${formatDate(result.fechaCaducidad)}`
+    : "Sin caducidad";
   reference.textContent = code;
   renderNote(courseTitle);
 
@@ -82,10 +96,14 @@ function renderVerifiedCertificate(result: CertificateDetails, name: string): vo
     mark.classList.toggle("verification-mark--success", valid);
     status.classList.toggle("verification-status--valid", valid);
     status.classList.toggle("verification-status--invalid", !valid);
-    byId<HTMLElement>("verification-title").textContent = valid ? "Certificado válido" : "Certificado revocado";
+    byId<HTMLElement>("verification-title").textContent = valid
+      ? "Certificado válido"
+      : expired ? "Certificado caducado" : "Certificado revocado";
     status.textContent = valid
       ? "El código y el nombre coinciden con un certificado válido de 480 Academy."
-      : "El código y el nombre coinciden, pero el certificado está revocado.";
+      : expired
+        ? `El código y el nombre coinciden, pero el certificado caducó el ${formatDate(result.fechaCaducidad ?? "")}.`
+        : "El código y el nombre coinciden, pero el certificado está revocado.";
   }
 }
 
@@ -183,6 +201,12 @@ if (printMode) {
   void loadOwnerCertificate();
 } else {
   const codeInput = byId<HTMLInputElement>("certificate-code-input");
-  if (code) codeInput.value = code;
+  if (code) codeInput.value = limpiarCodigo(code);
+  // Al pegar el código suelen colarse comillas o espacios (p. ej. copiándolo de un documento):
+  // se quitan antes de cortar a 43 caracteres, para no perder el final del código.
+  codeInput.addEventListener("input", () => {
+    const limpio = limpiarCodigo(codeInput.value);
+    if (limpio !== codeInput.value) codeInput.value = limpio;
+  });
   byId<HTMLFormElement>("certificate-verification-form").addEventListener("submit", (event) => void submitVerification(event));
 }

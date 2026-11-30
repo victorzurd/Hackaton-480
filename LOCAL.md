@@ -55,6 +55,21 @@ Para detener PostgreSQL sin borrar los datos, ejecuta `docker compose down`. Par
 
 El SQL de inicialización solo se ejecuta al crear un volumen de datos vacío. Si necesitas recrear la base desde cero, `docker compose down -v` elimina también los datos persistidos.
 
+## Usuaria de demostración
+
+Para enseñar el final del recorrido sin hacer el curso entero en directo, las migraciones crean una alumna ficticia con el curso CS50P **superado**: examen inicial, tests de vídeo y examen final hechos, todos los vídeos vistos y el certificado emitido. Está en [`DataBase/seeds/usuario_demo.sql`](DataBase/seeds/usuario_demo.sql) y se crea en cada arranque si no existe.
+
+| Dato | Valor |
+| --- | --- |
+| Correo | `demo@480academy.test` |
+| Contraseña | `Demo-480-fdc70888` |
+| Nombre en el certificado | Ana Demo |
+| Código de verificación | `HUenP3zpUj1iafQZ23NVUVHSV8R5XhdMA4mPGiR1pj7` |
+
+Para la verificación pública (`/verificar.html`) hacen falta el código y el nombre tal cual aparecen en el certificado.
+
+Es solo para desarrollo y demos: no la uses en un despliegue real, y no reutilices esa contraseña en otro sitio.
+
 ## Subtítulos para los reels
 
 Los reels buscan el tramo del vídeo en los subtítulos de CS50P, que no están en el repositorio. Para descargarlos en `media/cs50p/`:

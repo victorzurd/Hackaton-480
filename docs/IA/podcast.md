@@ -27,6 +27,14 @@ flowchart LR
 | API | `src/routes/podcasts.ts` | `GET` y `POST /api/podcasts/:contenidoId`. |
 | Pantalla | `web/podcast.ts` y `podcast.css` | Cargado en `leccion.html`. |
 
+## Pódcast de demostración
+
+En el producto, los pódcast de un curso se generarían al crearlo. Con los límites de la API (unos 10 pódcast al día con voces de Gemini, y saturaciones puntuales con HTTP 503) no se pueden generar todos, así que el repo incluye uno ya hecho, el de **Condicionales**:
+
+- El audio está en `media/podcasts/condicionales.mp3` y se sirve en `/media/podcasts/condicionales.mp3`.
+- La migración `010_podcast_demo_condicionales.sql` lo registra como disponible en cada arranque. Así lo tiene cualquiera que levante el proyecto, sin llamar a Gemini.
+- Si esa lección ya tiene un pódcast disponible en tu base de datos (por ejemplo, generado en tu equipo), lo respeta. Si no tiene, o se quedó en error, pone el de la demo.
+
 ## API (con sesión de alumno)
 
 | Método | Ruta | Respuesta |

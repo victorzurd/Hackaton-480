@@ -51,6 +51,11 @@ async function migrate(): Promise<void> {
     resolve(process.cwd(), "DataBase/migrations/009_catalog_metadata.sql"),
     "utf8",
   );
+  // Pódcast ya generado de la lección «Condicionales» (el MP3 está en media/podcasts/).
+  const demoPodcastMigrationSql = await readFile(
+    resolve(process.cwd(), "DataBase/migrations/010_podcast_demo_condicionales.sql"),
+    "utf8",
+  );
   const client = await pool.connect();
 
   try {
@@ -66,6 +71,7 @@ async function migrate(): Promise<void> {
     await client.query(activityKeywordsMigrationSql);
     await client.query(videoQuizzesMigrationSql);
     await client.query(catalogMetadataMigrationSql);
+    await client.query(demoPodcastMigrationSql);
     // El seed establece search_path para sus consultas; no lo dejamos
     // modificado en la conexión que vuelve al pool.
     await client.query("RESET search_path");

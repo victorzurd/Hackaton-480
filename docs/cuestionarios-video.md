@@ -117,9 +117,13 @@ restricción en cada arranque; por eso las tres incluyen el tipo
 las tres: si alguna no admitiera los cuestionarios ya guardados, la migración
 fallaría y la API no arrancaría.
 
-El migrador no importa el fixture de cuestionarios; esa operación sigue siendo
-independiente (ver arriba). Los detalles operativos están en
-[`../LOCAL.md`](../LOCAL.md).
+El migrador no importa el fixture de cuestionarios, pero el contenedor `api` lanza
+`npm run importar:cuestionarios-video -- --apply` justo después de las migraciones
+en cada arranque (ver el `Dockerfile`). Como solo inserta las preguntas que faltan,
+repetirlo no duplica nada. Si falla (por ejemplo, por un conflicto), la API arranca
+igualmente sin esos cuestionarios y el motivo aparece en `docker compose logs api`.
+Fuera de Docker hay que lanzarlo a mano (ver arriba). Los detalles operativos están
+en [`../LOCAL.md`](../LOCAL.md).
 
 Para acceder desde la aplicación:
 

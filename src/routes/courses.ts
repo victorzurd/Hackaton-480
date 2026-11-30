@@ -524,17 +524,27 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
       for (const row of grades.rows) {
         await client.query("UPDATE academy.respuestas SET es_correcta = $2 WHERE id = $1", [row.respuesta_id, row.correcta]);
       }
-      await client.query(
-        `UPDATE academy.intentos_evaluacion SET estado = 'completado', puntuacion = $2, fecha_fin = CURRENT_TIMESTAMP WHERE id = $1`,
-        [intentoId, score],
-      );
-      await client.query(
-        `INSERT INTO academy.progreso_contenido (alumno_id, contenido_id, estado, porcentaje, fecha_inicio, fecha_completado)
-         VALUES ($1, $2, 'completado', 100, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
-         ON CONFLICT (alumno_id, contenido_id) DO UPDATE SET estado = 'completado', porcentaje = 100,
-           fecha_completado = CURRENT_TIMESTAMP, fecha_actualizacion = CURRENT_TIMESTAMP`,
-        [response.locals.alumnoId, contentId],
-      );
+      const aprobado = score === 100;
+      if (aprobado) {
+        await client.query(
+          `UPDATE academy.intentos_evaluacion
+           SET estado = 'completado', puntuacion = $2, fecha_fin = CURRENT_TIMESTAMP
+           WHERE id = $1`,
+          [intentoId, score],
+        );
+        await client.query(
+          `INSERT INTO academy.progreso_contenido (alumno_id, contenido_id, estado, porcentaje, fecha_inicio, fecha_completado)
+           VALUES ($1, $2, 'completado', 100, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
+           ON CONFLICT (alumno_id, contenido_id) DO UPDATE SET estado = 'completado', porcentaje = 100,
+             fecha_completado = CURRENT_TIMESTAMP, fecha_actualizacion = CURRENT_TIMESTAMP`,
+          [response.locals.alumnoId, contentId],
+        );
+      } else {
+        await client.query(
+          `UPDATE academy.intentos_evaluacion SET puntuacion = $2 WHERE id = $1`,
+          [intentoId, score],
+        );
+      }
       const review = grades.rows.filter((row) => !row.correcta).map((row) => ({
         preguntaId: row.pregunta_id, concepto: row.concepto, explicacion: row.explicacion,
         minutoInicio: row.tiempo_video,
@@ -544,12 +554,11 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
         try {
           await crearReelDesdeRespuesta(db, response.locals.alumnoId, row.respuesta_id);
         } catch (error) {
-          // El intento ya está completado; un fallo puntual al preparar un reel
-          // no debe hacer que el alumno vuelva a enviar el test.
+          // Un fallo al preparar el reel no debe interrumpir el resultado del test.
           console.error("No se pudo preparar un reel para una respuesta incorrecta:", error);
         }
       }
-      response.json({ completado: true, puntuacion: score, correctas: grades.rows.filter((row) => row.correcta).length,
+      response.json({ completado: aprobado, puntuacion: score, correctas: grades.rows.filter((row) => row.correcta).length,
         total: grades.rows.length, resultado: grades.rows.map((row) => ({ preguntaId: row.pregunta_id,
           correcta: row.correcta, concepto: row.concepto, explicacion: row.correcta ? null : row.explicacion })), repaso: review });
     } catch (error) {

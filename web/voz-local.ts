@@ -9,10 +9,53 @@
  */
 
 const MUESTREO = 16_000;
-const UMBRAL_VOZ = 0.015; // volumen (RMS) a partir del cual se considera que habla
+// Muchos micrófonos de portátil entregan una señal bastante baja. Un umbral de
+// 0,015 descartaba conversaciones normales; se usa uno menor y se deja que el
+// silencio posterior determine el final de la frase.
+const UMBRAL_VOZ = 0.006;
 const SILENCIO_FINAL_MS = 1_100; // silencio tras hablar que da la frase por terminada
 const ESPERA_MAXIMA_MS = 8_000; // si no dice nada en este tiempo, se deja de escuchar
 const DURACION_MAXIMA_MS = 30_000;
+
+let contextoCompartido: AudioContext | null = null;
+
+function obtenerContextoAudio(): AudioContext {
+  const compatible = window as typeof window & { webkitAudioContext?: typeof AudioContext };
+  const Constructor = window.AudioContext ?? compatible.webkitAudioContext;
+  if (!Constructor) throw new DOMException("Web Audio no está disponible.", "NotSupportedError");
+  if (!contextoCompartido || contextoCompartido.state === "closed") {
+    contextoCompartido = new Constructor();
+  }
+  return contextoCompartido;
+}
+
+/** Activa Web Audio durante el gesto del usuario, antes de iniciar la llamada por voz. */
+export function activarCapturaVoz(): void {
+  try {
+    const contexto = obtenerContextoAudio();
+    if (contexto.state === "suspended") void contexto.resume().catch(() => undefined);
+  } catch {
+    // grabarFrase devolverá un error más claro cuando se intente captar audio.
+  }
+}
+
+/** Convierte los errores habituales de captura en indicaciones útiles para el alumno. */
+export function mensajeErrorMicrofono(error: unknown): string {
+  const nombre = error instanceof DOMException ? error.name : "";
+  if (nombre === "NotAllowedError" || nombre === "SecurityError") {
+    return "El navegador o Windows ha bloqueado el micrófono. Permite su uso para este sitio y vuelve a intentarlo.";
+  }
+  if (nombre === "NotFoundError" || nombre === "DevicesNotFoundError") {
+    return "No se encuentra un micrófono disponible. Conecta uno o selecciona otro dispositivo.";
+  }
+  if (nombre === "NotReadableError" || nombre === "TrackStartError") {
+    return "No se puede acceder al micrófono. Comprueba que otra aplicación no lo esté usando.";
+  }
+  if (nombre === "NotSupportedError") {
+    return "Este navegador no puede iniciar la captura de audio. Actualízalo o responde por escrito.";
+  }
+  return "No se pudo iniciar el micrófono. Comprueba el dispositivo y sus permisos, y vuelve a intentarlo.";
+}
 
 export type Grabacion = {
   /** WAV o null si no ha hablado (o se canceló). */
@@ -31,14 +74,19 @@ export type OpcionesGrabacion = {
 };
 
 export async function grabarFrase(opciones: OpcionesGrabacion = {}): Promise<Grabacion> {
+  // Crear y reactivar AudioContext antes de esperar getUserMedia mantiene el
+  // gesto que exige Safari y otros navegadores con políticas de reproducción.
+  const contexto = obtenerContextoAudio();
+  if (contexto.state === "suspended") await contexto.resume();
   const flujo = await navigator.mediaDevices.getUserMedia({
-    audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+    audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
   });
-  const contexto = new AudioContext();
   const fuente = contexto.createMediaStreamSource(flujo);
   // ScriptProcessor está obsoleto pero funciona en todos los navegadores y basta aquí.
   const procesador = contexto.createScriptProcessor(4096, 1, 1);
   const trozos: Float32Array[] = [];
+  const salidaSilenciosa = contexto.createGain();
+  salidaSilenciosa.gain.value = 0;
   const inicio = performance.now();
   let haHablado = false;
   let ultimaVoz = 0;
@@ -51,8 +99,8 @@ export async function grabarFrase(opciones: OpcionesGrabacion = {}): Promise<Gra
     terminado = true;
     procesador.disconnect();
     fuente.disconnect();
+    salidaSilenciosa.disconnect();
     flujo.getTracks().forEach((pista) => pista.stop());
-    void contexto.close();
     resolver(guardar && haHablado ? codificarWav(unir(trozos), contexto.sampleRate) : null);
   }
 
@@ -75,7 +123,8 @@ export async function grabarFrase(opciones: OpcionesGrabacion = {}): Promise<Gra
     else if (ahora - inicio > DURACION_MAXIMA_MS) terminar(true);
   };
   fuente.connect(procesador);
-  procesador.connect(contexto.destination); // necesario para que se procese el audio
+  procesador.connect(salidaSilenciosa);
+  salidaSilenciosa.connect(contexto.destination); // procesa el audio sin reproducir el micrófono
 
   return { resultado, parar: () => terminar(true), cancelar: () => terminar(false) };
 }

@@ -12,7 +12,7 @@
  */
 import { buscarCitas, elegirVideo, minutosParaLeer, type VideoCurso } from "./citas-video.js";
 import { cambiarEstado, crearMascota, type EstadoMascota } from "./mascota.js";
-import { Locutor, dividirEnFrases, grabarFrase, type Grabacion } from "./voz-local.js";
+import { Locutor, activarCapturaVoz, dividirEnFrases, grabarFrase, mensajeErrorMicrofono, type Grabacion } from "./voz-local.js";
 
 // --- Tipos mínimos del reconocimiento de voz (no están en la librería DOM de TypeScript) ---
 type ResultadoVoz = { isFinal: boolean; 0: { transcript: string } };
@@ -632,9 +632,9 @@ function conPermisoDeVoz(accion: () => void): void {
   aceptarVoz.focus();
 }
 
-function errorDeMicrofono(): void {
+function errorDeMicrofono(mensaje = "No puedo usar el micrófono. Revisa el permiso del sitio y el dispositivo seleccionado."): void {
   cerrarLlamada();
-  anadirMensaje("error", "No puedo usar el micrófono. Revisa el permiso en el candado de la barra de direcciones.");
+  anadirMensaje("error", mensaje);
 }
 
 // Escucha una frase. Devuelve lo que se ha dicho (vacío si nada).
@@ -649,13 +649,16 @@ async function escucharConServidor(alEscribir: (texto: string) => void): Promise
   try {
     try {
       grabacion = await grabarFrase();
-    } catch {
-      errorDeMicrofono();
+    } catch (error) {
+      errorDeMicrofono(mensajeErrorMicrofono(error));
       return "";
     }
     const audio = await grabacion.resultado;
     grabacion = null;
-    if (!audio) return "";
+    if (!audio) {
+      anadirMensaje("error", "No he detectado voz. Acerca el micrófono y habla después de que empiece la escucha.");
+      return "";
+    }
     estado("pensando", "Transcribiendo…");
     const respuesta = await fetch("/api/tutor/voz/escuchar", {
       method: "POST",
@@ -702,11 +705,18 @@ function escucharConNavegador(alEscribir: (texto: string) => void): Promise<stri
       alEscribir((final + provisional).trim());
     };
     reconocedor.onerror = (evento) => {
+      escuchando = false;
       if (evento.error === "not-allowed" || evento.error === "service-not-allowed") {
         errorDeMicrofono();
+      } else if (evento.error === "audio-capture") {
+        errorDeMicrofono("El navegador no encuentra una entrada de micrófono. Revisa el dispositivo seleccionado en los ajustes del sitio.");
       } else if (evento.error === "network") {
         // El reconocimiento de Chrome se hace en servidores de Google.
         anadirMensaje("error", "El navegador no consigue conectar con su servicio de voz. Puedes escribir tu pregunta.");
+      } else if (evento.error === "no-speech") {
+        anadirMensaje("error", "No he detectado voz. Acerca el micrófono y vuelve a intentarlo.");
+      } else {
+        anadirMensaje("error", "El navegador no pudo transcribir la voz. Puedes escribir tu pregunta.");
       }
     };
     reconocedor.onend = () => {
@@ -803,6 +813,8 @@ async function turnoDeEscucha(): Promise<void> {
 function abrirLlamada(): void {
   if (!sesionId) return;
   conPermisoDeVoz(() => {
+    // Despierta Web Audio mientras aún está activo el gesto del botón.
+    activarCapturaVoz();
     enLlamada = true;
     silenciado = false;
     intentosSinVoz = 0;

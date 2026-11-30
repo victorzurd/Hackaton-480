@@ -2,6 +2,7 @@ import { Router, type Request, type Response } from "express";
 import type { Pool } from "pg";
 import { verifyToken } from "../security/token";
 import { evaluarItinerarioInicial, type RespuestaEvaluacion } from "../ia/itinerario/evaluar-inicial";
+import { estaCaducado } from "../certificados/servicio";
 import { crearReelDesdeRespuesta } from "../reels/servicio";
 import { createFinalAssessmentRouter } from "./examen-final";
 
@@ -116,10 +117,12 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
         alumno_nombre: string;
         curso_titulo: string;
         fecha_emision: Date | string;
+        fecha_caducidad: Date | string | null;
         estado: "valido" | "revocado";
       }>(
         `SELECT certificado.codigo_verificacion, certificado.alumno_nombre,
-                certificado.curso_titulo, certificado.fecha_emision, certificado.estado
+                certificado.curso_titulo, certificado.fecha_emision, certificado.fecha_caducidad,
+                certificado.estado
          FROM academy.certificados certificado
          JOIN academy.matriculas matricula
            ON matricula.alumno_id = certificado.alumno_id
@@ -140,6 +143,9 @@ export function createCoursesRouter({ db, jwtSecret }: CourseDependencies) {
         alumnoNombre: certificate.alumno_nombre,
         cursoTitulo: certificate.curso_titulo,
         fechaEmision: certificate.fecha_emision,
+        // NULL si no caduca. El alumno puede seguir viendo su certificado aunque haya caducado.
+        fechaCaducidad: certificate.fecha_caducidad ?? null,
+        caducado: estaCaducado(certificate.fecha_caducidad),
         estado: certificate.estado,
       });
     } catch (error) {

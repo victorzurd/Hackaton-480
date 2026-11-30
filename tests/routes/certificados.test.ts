@@ -15,6 +15,7 @@ const certificate = {
   alumno_nombre: "Ada Lovelace",
   curso_titulo: "Introducción a Python — CS50P (demo)",
   fecha_emision: "2026-11-30T12:00:00.000Z",
+  fecha_caducidad: null as string | null,
   estado: "valido" as "valido" | "revocado",
 };
 
@@ -76,6 +77,7 @@ describe("verificación de certificados", () => {
       emisor: "480 Academy",
       cursoTitulo: "Introducción a Python — CS50P (demo)",
       fechaEmision: "2026-11-30T12:00:00.000Z",
+      fechaCaducidad: null,
     });
   });
 
@@ -117,6 +119,7 @@ describe("verificación de certificados", () => {
       emisor: "480 Academy",
       cursoTitulo: "Introducción a Python — CS50P (demo)",
       fechaEmision: "2026-11-30T12:00:00.000Z",
+      fechaCaducidad: null,
     });
   });
 
@@ -149,7 +152,73 @@ describe("verificación de certificados", () => {
       alumnoNombre: "Ada Lovelace",
       cursoTitulo: "Introducción a Python — CS50P (demo)",
       fechaEmision: "2026-11-30T12:00:00.000Z",
+      fechaCaducidad: null,
+      caducado: false,
       estado: "valido",
     });
+  });
+
+  test("un certificado cuya fecha de caducidad ya ha pasado se verifica como caducado", async () => {
+    const { db } = createDatabase({ ...certificate, fecha_caducidad: "2020-01-01T00:00:00.000Z" });
+    const { server, base } = await startServer(db);
+    servers.push(server);
+    const response = await fetch(`${base}/api/certificates/verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ codigo: CODE, nombre: "Ada Lovelace" }),
+    });
+
+    assert.deepEqual(await response.json(), {
+      valido: false,
+      estado: "caducado",
+      emisor: "480 Academy",
+      cursoTitulo: "Introducción a Python — CS50P (demo)",
+      fechaEmision: "2026-11-30T12:00:00.000Z",
+      fechaCaducidad: "2020-01-01T00:00:00.000Z",
+    });
+  });
+
+  test("un certificado con caducidad futura sigue siendo válido y muestra su fecha", async () => {
+    const { db } = createDatabase({ ...certificate, fecha_caducidad: "2999-01-01T00:00:00.000Z" });
+    const { server, base } = await startServer(db);
+    servers.push(server);
+    const response = await fetch(`${base}/api/certificates/verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ codigo: CODE, nombre: "Ada Lovelace" }),
+    });
+
+    const body = await response.json();
+    assert.equal(body.valido, true);
+    assert.equal(body.estado, "valido");
+    assert.equal(body.fechaCaducidad, "2999-01-01T00:00:00.000Z");
+  });
+
+  test("revocado tiene prioridad sobre caducado", async () => {
+    const { db } = createDatabase({ ...certificate, estado: "revocado", fecha_caducidad: "2020-01-01T00:00:00.000Z" });
+    const { server, base } = await startServer(db);
+    servers.push(server);
+    const response = await fetch(`${base}/api/certificates/verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ codigo: CODE, nombre: "Ada Lovelace" }),
+    });
+
+    assert.equal((await response.json()).estado, "revocado");
+  });
+
+  test("el alumno ve su certificado caducado, con la fecha y marcado como caducado", async () => {
+    const { db } = createDatabase({ ...certificate, fecha_caducidad: "2020-01-01T00:00:00.000Z" });
+    const { server, base } = await startServer(db, true);
+    servers.push(server);
+    const response = await fetch(`${base}/api/courses/34/certificate`, {
+      headers: { Authorization: `Bearer ${createToken("21", JWT_SECRET)}` },
+    });
+
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.caducado, true);
+    assert.equal(body.fechaCaducidad, "2020-01-01T00:00:00.000Z");
+    assert.equal(body.estado, "valido");
   });
 });

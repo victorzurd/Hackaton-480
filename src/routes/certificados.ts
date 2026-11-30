@@ -1,6 +1,7 @@
 import { Router, type Request, type Response } from "express";
 import rateLimit from "express-rate-limit";
 import type { Pool } from "pg";
+import { estaCaducado } from "../certificados/servicio";
 
 const QRCode = require("qrcode") as {
   toString(
@@ -14,8 +15,11 @@ type CertificateRow = {
   alumno_nombre: string;
   curso_titulo: string;
   fecha_emision: Date | string;
+  /** NULL si el certificado no caduca. */
+  fecha_caducidad: Date | string | null;
   estado: "valido" | "revocado";
 };
+
 
 type CertificateDependencies = {
   db: Pool;
@@ -62,7 +66,7 @@ export function createCertificatesRouter({ db, publicOrigin }: CertificateDepend
 
     try {
       const result = await db.query<CertificateRow>(
-        `SELECT codigo_verificacion, alumno_nombre, curso_titulo, fecha_emision, estado
+        `SELECT codigo_verificacion, alumno_nombre, curso_titulo, fecha_emision, fecha_caducidad, estado
          FROM academy.certificados
          WHERE codigo_verificacion = $1`,
         [code],
@@ -73,12 +77,17 @@ export function createCertificatesRouter({ db, publicOrigin }: CertificateDepend
         response.json({ valido: false, estado: "no_coincide" });
         return;
       }
+      // Revocado tiene prioridad; si no, un certificado válido pasa a «caducado» tras su fecha.
+      const estado = certificate.estado === "valido" && estaCaducado(certificate.fecha_caducidad)
+        ? "caducado"
+        : certificate.estado;
       response.json({
-        valido: certificate.estado === "valido",
-        estado: certificate.estado,
+        valido: estado === "valido",
+        estado,
         emisor: "480 Academy",
         cursoTitulo: certificate.curso_titulo,
         fechaEmision: certificate.fecha_emision,
+        fechaCaducidad: certificate.fecha_caducidad ?? null,
       });
     } catch (error) {
       console.error("Error al verificar el certificado:", error);

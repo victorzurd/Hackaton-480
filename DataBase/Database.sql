@@ -51,7 +51,11 @@ CREATE TABLE cursos (
     titulo VARCHAR(200) NOT NULL,
     descripcion TEXT,
     activo BOOLEAN NOT NULL DEFAULT TRUE,
-    fecha_creacion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    fecha_creacion TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    -- Meses de validez del certificado del curso; NULL = no caduca (migración 011).
+    validez_certificado_meses INTEGER
+        CONSTRAINT ck_cursos_validez_certificado
+        CHECK (validez_certificado_meses IS NULL OR validez_certificado_meses > 0)
 );
 
 CREATE TABLE matriculas (
@@ -73,6 +77,10 @@ CREATE TABLE certificados (
     fecha_emision TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     estado VARCHAR(16) NOT NULL DEFAULT 'valido'
         CHECK (estado IN ('valido', 'revocado')),
+    -- Se calcula al emitirlo según el curso; NULL = no caduca (migración 011).
+    fecha_caducidad TIMESTAMPTZ,
+    CONSTRAINT ck_certificados_caducidad
+        CHECK (fecha_caducidad IS NULL OR fecha_caducidad > fecha_emision),
     UNIQUE (alumno_id, curso_id)
 );
 

@@ -60,6 +60,17 @@ async function migrate(): Promise<void> {
     resolve(process.cwd(), "DataBase/migrations/010_certificados.sql"),
     "utf8",
   );
+  // Caducidad de los certificados: validez en meses por curso y fecha en cada certificado.
+  const certificateExpiryMigrationSql = await readFile(
+    resolve(process.cwd(), "DataBase/migrations/011_caducidad_certificados.sql"),
+    "utf8",
+  );
+  // Alumna de demostración con el curso superado y su certificado (credenciales en LOCAL.md).
+  // Va la última: necesita el curso, las evaluaciones y la tabla de certificados.
+  const demoStudentSeedSql = await readFile(
+    resolve(process.cwd(), "DataBase/seeds/usuario_demo.sql"),
+    "utf8",
+  );
   const client = await pool.connect();
 
   try {
@@ -77,6 +88,8 @@ async function migrate(): Promise<void> {
     await client.query(catalogMetadataMigrationSql);
     await client.query(demoPodcastMigrationSql);
     await client.query(certificatesMigrationSql);
+    await client.query(certificateExpiryMigrationSql);
+    await client.query(demoStudentSeedSql);
     // El seed establece search_path para sus consultas; no lo dejamos
     // modificado en la conexión que vuelve al pool.
     await client.query("RESET search_path");

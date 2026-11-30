@@ -44,6 +44,7 @@ type ItineraryResponse = {
   curso: { id: string; titulo: string; descripcion: string | null } | null;
   modulos: ItineraryModule[];
   examenFinal?: { id: string | null; titulo: string | null; disponible: boolean; superado: boolean } | null;
+  evaluacionInicialPendiente?: boolean;
   error?: string;
 };
 type InitialAssessmentQuestion = {
@@ -85,6 +86,21 @@ function goToCourse(course: Course, view: CoursePageView): void {
   url.searchParams.set("id", course.id);
   url.searchParams.set("vista", view);
   window.location.assign(url);
+}
+
+function setInitialAssessmentCompleted(course: Course, completed: boolean): void {
+  course.evaluacionInicialCompletada = completed;
+  try {
+    const stored = window.sessionStorage.getItem("480_selected_course");
+    if (!stored) return;
+    const selected = JSON.parse(stored) as Course;
+    if (selected.id === course.id) {
+      selected.evaluacionInicialCompletada = completed;
+      window.sessionStorage.setItem("480_selected_course", JSON.stringify(selected));
+    }
+  } catch {
+    // El estado del servidor sigue siendo la fuente de verdad si el almacenamiento no está disponible.
+  }
 }
 
 const byId = <T extends HTMLElement>(id: string): T => {
@@ -1478,12 +1494,12 @@ async function advanceInitialAssessment(): Promise<void> {
     };
     if (response.status === 401) { expireSession(); return; }
     if (response.status === 409 && result.yaCompletada) {
-      activeAssessmentCourse.evaluacionInicialCompletada = true;
+      setInitialAssessmentCompleted(activeAssessmentCourse, true);
       await openItinerary(activeAssessmentCourse);
       return;
     }
     if (!response.ok) throw new Error(result.error ?? "No se pudo finalizar el examen.");
-    activeAssessmentCourse.evaluacionInicialCompletada = true;
+    setInitialAssessmentCompleted(activeAssessmentCourse, true);
     const mastered = result.contenidosDominados ?? [];
     assessmentResultCopy.textContent = "Tu tutor IA ha analizado tus respuestas. El diagnóstico no es una nota y puedes consultar cualquier contenido aunque aparezca como completado.";
     assessmentOrderCopy.textContent = result.modulosOrdenados?.length
@@ -2085,10 +2101,6 @@ async function openCourseDetail(course: Course): Promise<void> {
 
 async function openItinerary(course: Course): Promise<void> {
   if (!accessToken) return;
-  if (!course.evaluacionInicialCompletada) {
-    await openInitialAssessment(course);
-    return;
-  }
   window.scrollTo(0, 0);
   courseHeaderContext.textContent = course.titulo;
   if (courseTabBar) courseTabBar.hidden = true;
@@ -2111,7 +2123,13 @@ async function openItinerary(course: Course): Promise<void> {
     });
     const result = (await response.json().catch(() => ({}))) as ItineraryResponse;
     if (response.status === 401) { expireSession(); return; }
+    if (response.status === 409 && result.evaluacionInicialPendiente) {
+      setInitialAssessmentCompleted(course, false);
+      await openInitialAssessment(course);
+      return;
+    }
     if (!response.ok) throw new Error(result.error ?? "No se pudo cargar tu itinerario.");
+    setInitialAssessmentCompleted(course, true);
     if (result.examenFinal?.superado) course.estado = "finalizado";
     renderItinerary(result.modulos, course.id, result.examenFinal);
     itineraryStatus.textContent = result.modulos.length
@@ -2322,7 +2340,7 @@ async function restoreSelectedCourse(): Promise<void> {
     await openCourseDetail(course);
   } else if (view === "final") {
     await openFinalAssessment(course);
-  } else if (view === "assessment" || !course.evaluacionInicialCompletada) {
+  } else if (view === "assessment") {
     await openInitialAssessment(course);
   } else {
     await openItinerary(course);

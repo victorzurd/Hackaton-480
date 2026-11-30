@@ -109,9 +109,9 @@ docker compose up --build -d
 
 La interfaz y la API quedan disponibles en `https://localhost` y en `http://localhost:3000`. El contenedor `api` ejecuta `npm run migrate` antes de iniciar la aplicación.
 
-El migrador ejecuta en cada arranque, en una transacción y en este orden: `001_auth_fields.sql`, `002_itinerarios_personalizados.sql`, `003_examen_inicial_curso.sql`, `004_podcasts_unicos.sql`, el seed `cs50p_demo.sql`, `004_tests_interactivos_video.sql`, `005_actividades_sin_opcion_multiple.sql`, `006_examen_final_curso.sql`, `007_palabras_clave_actividades.sql`, `008_cuestionarios_video.sql`, `009_catalog_metadata.sql` y `010_certificados.sql`. El seed va antes de 004–007 porque estas modifican sus preguntas. Todas se pueden repetir sin error, también si el volumen de PostgreSQL ya existía.
+El migrador ejecuta en cada arranque, en una transacción y en este orden: `001_auth_fields.sql`, `002_itinerarios_personalizados.sql`, `003_examen_inicial_curso.sql`, `004_podcasts_unicos.sql`, el seed `cs50p_demo.sql`, `004_tests_interactivos_video.sql`, `005_actividades_sin_opcion_multiple.sql`, `006_examen_final_curso.sql`, `007_palabras_clave_actividades.sql`, `008_cuestionarios_video.sql`, `009_catalog_metadata.sql`, `010_podcast_demo_condicionales.sql`, `010_certificados.sql`, `011_caducidad_certificados.sql` y el seed `usuario_demo.sql`. El seed va antes de 004–007 porque estas modifican sus preguntas. Todas se pueden repetir sin error, también si el volumen de PostgreSQL ya existía.
 
-El migrador no importa los cuestionarios sincronizados con vídeo: ver [docs/cuestionarios-video.md](docs/cuestionarios-video.md).
+Después de las migraciones, el contenedor importa los cuestionarios a mitad de vídeo (`npm run importar:cuestionarios-video -- --apply`). Solo añade los que falten; si falla, la API arranca sin ellos y el aviso sale en `docker compose logs api`. Fuera de Docker hay que lanzarlo a mano: ver [docs/cuestionarios-video.md](docs/cuestionarios-video.md).
 
 Para ejecutarla fuera de Docker (se recarga al guardar), instala Node.js 22 y añade a tu `.env` las variables `PGHOST`, `PGPORT`, `PGDATABASE`, `PGUSER` y `PGPASSWORD` de `.env.example`. Detén la API y el proxy de Docker, que ocupan el puerto 3000, y deja solo la base de datos:
 
